@@ -1,0 +1,325 @@
+# TakeOff: where we stopped (2026-12-06, docs written)
+
+**Git (2026-12-06):** the folder is now a git repo (moved in from the empty sibling `TakeOff` repo, one "Initial commit", no remote yet). `.gitignore` ignores `.build/`, `build/`, `.swiftpm/`, `.DS_Store` and `.superpowers/` (user: do not commit it). The user commits. Older notes below that say "No git" are out of date.
+
+**FIRST ON RESUME:** roadmap step 1 is DONE pending the user's read-through: `CLAUDE.md` and `README.md` written at
+the project root (CLAUDE.md requires updating both with every feature). Next: Task 9 (manual acceptance), then the
+final whole-project review (both described in the section below). Noted for Task 9's overview update: the overview
+still mentions the Settings "press it now to test" line, which was removed in round 1 (D14-D20 era).
+
+# TakeOff: where we stopped (2026-12-06, end of session — context cleared by the user)
+
+**FIRST ON RESUME:** all improvements are built and accepted by the user. Continue the roadmap, in this order
+(recommended, user to confirm):
+1. `CLAUDE.md` and `README.md` at the project root (details in the "Documentation" section further down; README can
+   reuse the help window's text in `Sources/TakeOff/System/HelpText.swift`; CLAUDE.md should record today's
+   non-obvious rules: the global outside-click monitor also reports the activating click on TakeOff's own windows
+   (filtered by `OutsideClickMonitor.isClickOnOwnWindow`); refocusing the launcher must wait for TakeOff's own
+   deactivation (`handFocusBackAndAwaitDeactivation`), not the other app's activation; companion windows (Settings,
+   Help) go through `LauncherCompanionCoordinator`; picker icons use `SmallIconStore`, never `IconCache`).
+2. Task 9 (manual acceptance): open-speed timing under 100 ms (Instruments), hidden CPU/memory, no permission prompts
+   on TakeOff.app, plus the deferred final-test items (shortcut recorder change, broken history file D10, launch at
+   login survives logout, rapid icon clicks, long problem lines). Details in "Final test" and "Add to Task 9" below.
+3. Final whole-project review, with every deferred minor from all ledgers under `.superpowers/sdd/`.
+
+**State:** 498 tests pass, `swift build` clean, build/TakeOff.app built and signed (1.0.0). No git: the user commits;
+everything from 2026-12-06 is uncommitted. Process the user likes: brainstorm briefly, then for small, clear changes
+"no need to plan, just implement" (brief + implementer + one reviewer); subagent-driven for larger work.
+
+**Done and accepted on 2026-12-06 (ledgers under `.superpowers/sdd/`, keep them; ask before deleting):**
+- Panel tightening (`2026-12-06-panel-tightening`): title 16 pt, folder 11 pt, panel 900x274, `LauncherLayout`,
+  gear bottom-left. Border reverted by the user to 1 pt (73,82,95).
+- Launcher stays behind Settings (`2026-12-06-launcher-stays-behind-settings`) + two hand-test focus fixes.
+- New app and menu bar icon from the user's icon.png (magnifier); `Scripts/make-menu-bar-icon.swift` re-run.
+  icon.png is 1114x1093 (not square, stretched ~2%); build script comment still says 512 px.
+- User-chosen top apps (`2026-12-06-user-chosen-top-apps`): Settings "Top apps" section, sheet picker with Filter,
+  checkboxes, icons; picks rank in TICK ORDER (user rejected usage order among picks), sides unchanged (1 centre,
+  2 right, 3 left); live re-rank; `SmallIconStore` for fast picker icons.
+- Help window (`2026-12-06-help-window`): ⓘ right of the gear and a menu item "How to Use TakeOff" before About; held
+  over the launcher like Settings; OK button; bold leading labels; "Open apps:" wording.
+  `LauncherSettingsCoordinator` was renamed `LauncherCompanionCoordinator` (manages Settings and Help).
+
+**Open, offered to the user, not done:** rename `shouldIgnoreShortcut` / `handsFocusBackOnClose` to is/has names;
+Settings already open on another display stays there when floated; picker/icon row don't refresh if the scan
+finishes while Settings is open; Return in the picker's Filter field closes the sheet; LauncherPanel centre maths
+could use WindowPlacement.
+
+# TakeOff: where we stopped (2026-12-06, help window built)
+
+**FIRST ON RESUME:** help window ACCEPTED by the user (2026-12-06), as were item 4 and all earlier rounds. Ask what's
+next: more improvements, or the roadmap (CLAUDE.md + README.md, Task 9 manual acceptance, final whole-project review).
+
+**Help window ("How to Use TakeOff"), built without a formal plan at the user's request:** ⓘ button right of the gear
+in the launcher, and a menu item before About. Opens above the launcher with the launcher held open behind it, like
+Settings; OK button closes it. The coordinator was generalized: `LauncherSettingsCoordinator` → `LauncherCompanionCoordinator`
+(file renamed), managing Settings and Help; the launcher stays held until every companion opened from it is closed;
+menu-opened windows float above a held launcher without joining the hold. Brief and ledger:
+`.superpowers/sdd/2026-12-06-help-window/`. 495 tests, build clean, app rebuilt.
+
+**Hand checks (not yet done):**
+1. ⓘ sits right of the gear; tooltip "How to use TakeOff".
+2. ⓘ: help window above the launcher, text readable, shortcut shown is yours; OK (or Return) closes it and the launcher
+   takes typing.
+3. Gear then ⓘ (both open): close one, launcher stays; close the other, launcher takes typing.
+4. With help open from ⓘ, click another app: everything closes and that app stays in front.
+5. Right-click menu: "How to Use TakeOff" before "About TakeOff"; opens normally; with the launcher held behind Settings,
+   it opens on top (not hidden behind the launcher).
+
+# TakeOff: where we stopped (2026-12-06, top apps built)
+
+**FIRST ON RESUME:** item 4 (user-chosen top apps) ACCEPTED by the user 2026-12-06. Ask what's next: more improvements, or
+the remaining roadmap (CLAUDE.md and README.md, Task 9 manual acceptance, final whole-project review).
+
+**Amended after the first hand test (user):** picks rank in the order they were ticked (not by use); usage order only
+with the toggle off; sides unchanged (2 right, 3 left); reorder by untick/retick. Picker icons now drawn once, off the
+main thread, one at a time (SmallIconStore), to fix the opening/scrolling lag. 477 tests.
+
+**State (before amendment):** 473 tests pass, `swift build` clean, build/TakeOff.app rebuilt. No git: the user commits.
+Item 4 built and reviewed: spec `docs/superpowers/specs/2026-12-06-user-chosen-top-apps-design.md`, plan
+`docs/superpowers/plans/2026-12-06-user-chosen-top-apps.md`, ledger `.superpowers/sdd/2026-12-06-user-chosen-top-apps/progress.md`.
+Settings "Top apps" section (toggle "User sets top used apps (max 10)", "Select apps…" sheet with Filter, checkboxes,
+icons, "N of 10", Done). Picks rank first (NameMatcher prioritizedIdentities tier after match quality); open launcher
+re-ranks live; picks stored in UserDefaults; moved apps followed, uninstalled dropped at next save.
+
+**Hand checks (not yet done):**
+1. Settings shows "Top apps" with the toggle off; ordering unchanged.
+2. Toggle on: "Select apps…" and "No apps chosen yet." appear.
+3. Sheet: over Settings, Filter works, icons and names, count updates, at ten others grey out, Done closes;
+   scrolling with 100+ apps; note Return in Filter closes the sheet (Done is the default button).
+4. RISKIEST: gear path (launcher behind Settings): sheet appears ABOVE the launcher (also over a full-screen app);
+   each tick moves the app to the centre right away; Done returns to Settings without closing the launcher; close
+   Settings and the launcher takes typing. With the sheet open, click another app: both close; reopen gear →
+   Select apps… opens normally. Also Cmd-W / Esc with the sheet up.
+5. Reopen the launcher: picks first (1 centre, 2 right, 3 left), others by use.
+6. Typing: name-start matches lead; picks lead among them.
+7. Toggle off/on with the launcher open behind Settings: re-ranks both ways, picks restored.
+8. Quit and reopen: toggle and picks remembered; move a picked app to another folder first: still picked.
+
+Known limits (accepted): the sheet and icon row do not refresh if the app scan finishes while Settings is open
+(reopen Settings); during a scan the section may say "No apps chosen yet." although picks are stored.
+
+# TakeOff: where we stopped (2026-12-06, later)
+
+**FIRST ON RESUME:** launcher-behind-Settings accepted by the user (2026-12-06). Next:
+brainstorm item 4 (user-chosen top 10 apps), including live carousel re-ordering while Settings is open.
+
+**State:** 441 tests pass, `swift build` clean, build/TakeOff.app rebuilt. No git: the user commits.
+- Round 2 items 1-3 (panel tightening) done: smaller title (16 pt) and folder line (11 pt), panel 900x274,
+  LauncherLayout enum, gear bottom-left. Border REVERTED by the user to 1 pt (73,82,95) after trying 2 pt.
+  Ledger `.superpowers/sdd/2026-12-06-panel-tightening/progress.md`.
+- "Launcher stays behind Settings" (user asked: gear must not close the launcher; go straight back to launching):
+  spec `docs/superpowers/specs/2026-12-06-launcher-stays-behind-settings-design.md`, plan
+  `docs/superpowers/plans/2026-12-06-launcher-stays-behind-settings.md`, ledger
+  `.superpowers/sdd/2026-12-06-launcher-stays-behind-settings/progress.md` (rulings, deferred minors).
+  LauncherSettingsCoordinator (Mediator) in Sources/TakeOff/System; Settings floats at .statusBar+1 when opened
+  from the gear; closing it hands focus back, waits for the activation, then the launcher takes typing again.
+
+**Hand-test fixes (2026-12-06):** (a) closing Settings now waits for TakeOff to step down before the launcher takes
+typing (was racing TakeOff's own deactivation); (b) the outside-click watcher ignores clicks on TakeOff's own windows
+(the activating first click into Settings was reported as outside). Both found with temporary logging, now removed.
+User confirmed both work (2026-12-06). Full screen PASS; About PASS. Shortcut while recording PASS. Feature accepted; next is item 4.
+
+**Hand checks (partly done), on build/TakeOff.app:**
+1. Gear: launcher stays, Settings appears above it, centred.
+2. Click the launcher while Settings is open: Settings stays on top, launcher stays open (first click may only focus it).
+3. RISKIEST: close Settings: launcher takes typing at once; Esc returns to the previous app. Repeat ~10x, with Finder
+   and with a heavy app (browser/Xcode). Watch for the launcher vanishing just after Settings closes.
+4. Gear, then click a window of ANOTHER app: both close, and the clicked app stays in front.
+   Also: gear, shortcut, shortcut, click another app: Settings survives.
+5. Gear, then shortcut: launcher closes, Settings stays; close it: focus returns to the previous app.
+6. Gear, Record, press Shift+Cmd+Space: launcher does not toggle.
+7. Full screen: gear opens Settings over it, no Space switch. Variants: Settings already open from the menu on the
+   desktop then gear over full screen; gear over full screen then shortcut (does Settings jump or vanish?).
+8. Settings from the menu bar: unchanged, focus returns once.
+Round 2 items 1-3 checks: name smaller/panel shorter nothing clipped; gear position (may sit ~6 pt higher than the
+version text; grey differs slightly). Round 1 checks still outstanding: About four lines; Settings/About centred.
+
+**Offered to the user, not done:** rename `shouldIgnoreShortcut` / `handsFocusBackOnClose` to is/has names (plan
+chose them). Settings already open from the menu on another display stays there when the gear floats it.
+
+**Item 4 (next, to brainstorm):** Settings toggle "User sets top used apps (max 10)", default off. On: a box below
+shows mini icons of the picks, front and centre when TakeOff opens. Off: today's most-used order. Picks must
+re-order the open launcher live (the launcher now stays open behind Settings).
+
+# TakeOff: where we stopped (2026-12-05, end of session)
+
+**FIRST ON RESUME:** ask the user how the latest build/TakeOff.app looks (three checks below), then
+"What's next on your improvement list?" Plan each improvement with them before code, as in round 1.
+
+**State:** Tasks 1 to 8 complete. Improvements round 1 (Settings and About polish) is implemented and reviewed;
+413 tests pass, `swift build` clean, build/TakeOff.app built and signed (version 1.0.0). No git: the user commits.
+- Spec `docs/superpowers/specs/2026-12-05-settings-about-polish-design.md`, plan
+  `docs/superpowers/plans/2026-12-05-settings-about-polish.md`, ledger with decisions D14 to D20 and deferred minors
+  `.superpowers/sdd/2026-12-05-settings-about-polish/progress.md` (snapshots kept there; ask before deleting).
+- Delivered: charcoal Settings (TakeOffColors palette), Test line removed, "(Shift + Cmd + Space)" spelled-out line,
+  About TakeOff in the right-click menu (TakeOff Launcher / (c) 2026 Drew D. Lenhart / dd/l software bold / version),
+  copyright "(c) 2026 Drew D. Lenhart, dd/l software", Settings and About open centered on the pointer's display,
+  cleanup wave (FocusReturningWindowController base class, one modifier table, SwiftUI colour accessors).
+- Gear beside "Settings..." left as is (D20): macOS 26 adds it and has no documented opt-out; revisit on macOS 27.
+
+**User hand checks so far (2026-12-05):** menu PASS; Settings dark style and spelled-out line PASS ("love it").
+**Still to check on the latest build:** (1) About shows four lines, nothing cut off; (2) Settings and About open at the
+exact center of the pointer's display, and an open window chosen again stays where it was dragged; (3) Settings stays
+centered when an error line makes it taller.
+
+**Flagged, not done:** LauncherPanel computes its center inline without rounding; it could use WindowPlacement.
+Deferred minors for the final review are in both ledgers.
+
+## Next
+1. The user's verdict on the three checks above, then their next improvements.
+2. Final test (section below), during Task 9.
+3. CLAUDE.md and README.md at the project root (details in the Documentation section further down).
+4. Task 9 (manual acceptance), then the final whole-project review with the deferred minors.
+
+# (Earlier) where we stopped (2026-12-05: starting improvements)
+
+**FIRST, ASK THE USER:** "What improvements do you want to make?" They have been using TakeOff.app daily
+("works really well") and said they have suggestions, starting with the Settings window. Plan each one
+with them (options, edge cases) before any code, as with D5 to D7.
+
+**State:** TASKS 1 TO 8 COMPLETE and reviewed. 403 tests pass. `./Scripts/build-app.sh` builds and signs
+`build/TakeOff.app`; the user runs it from there. Ledger, decisions D1 to D12, rulings to R46, deferred minors:
+`.superpowers/sdd/2026-11-30-takeoff-launcher/progress.md`. KEEP `Spikes/FocusSpike.swift` and `icon.png`.
+Ask before deleting anything. No git: the user commits.
+
+## Hand checks
+
+Task 7 (swift run), done 2026-12-02:
+- Passed: look, scrolling, search, keys, Return, Return twice opens once, click an icon, no-match keys,
+  history order, scroll edge cases, Esc/desktop/Dock/click-away dismiss, focus return, pointer's display
+  (top edge), failed-history alert then panel stays open (after fix), hover plate, clear button, Esc clears
+  first, version label.
+- Not checked by hand: Space change, display unplug, input method, Reduce Motion, duplicate names.
+
+Task 8 (build/TakeOff.app):
+- Passed: quiet start with the arrow-T in the menu bar (after the LSUIElement crash fix), Shift+Cmd+Space
+  opens and closes, arrow-T click, Settings window looks right, no permission prompt so far.
+- STILL TO DO (offered, not yet run; numbers from the hand-check list in task-8-report.md):
+  1. Second copy: with TakeOff running, `open -n build/TakeOff.app` shows "TakeOff is already running"; first copy keeps working.
+  2. Record a new shortcut in Settings (e.g. Ctrl+Opt+K), it opens the panel, old one stops; Shift-only is refused; restore Shift+Cmd+Space.
+  3. D10: with a broken history file, press the shortcut and click the arrow-T while the startup alert is open:
+     alert comes forward, panel does not open. Restore history afterwards (commands in the session; use
+     separate short lines, a long pasted line broke at `>` once). Delete the `launch-history.unreadable-*.json` it leaves, with permission.
+  4. Optional: right-click and Control-click menu (Settings, Rescan, Quit), click-while-open stays closed
+     several times quickly, "press it now to test" line, launch at login, folder watch (copy an app into
+     ~/Applications), long problem lines in the menu.
+
+## Final test (deferred by the user on 2026-12-05; run during Task 9)
+
+Done 2026-12-05: second copy alert PASS, folder watch PASS, right-click menu PASS, launch at login switched on.
+Still to run:
+- Shortcut recorder: record e.g. Ctrl+Opt+K, it opens the panel, old one stops; Shift-only refused; restore Shift+Cmd+Space.
+- D10: broken history file, shortcut and icon click while the startup alert is open: alert comes forward, panel stays shut. Restore history; delete the `launch-history.unreadable-*.json` it leaves, with permission.
+- Launch at login survives a logout/login (TakeOff in the menu bar unprompted).
+- Rapid icon clicks while open stay closed; "press it now to test" line; long problem lines in the menu.
+
+## Next after improvements
+
+1. The user's improvements (plan, then implement and review each like a task).
+2. CLAUDE.md and README.md at the project root (requested 2026-12-01; details in the old Documentation section below).
+3. Task 9 (manual acceptance: Instruments timing under 100 ms, hidden CPU and memory, Safari and the
+   three path: games open, permissions on TakeOff.app, update the overview: diagram R25, open questions,
+   rulings, Launcher folder now 15+ files).
+4. Final whole-project review, with the deferred minors in the ledger.
+
+---
+(Earlier state below, kept for reference.)
+
+# TakeOff: where we stopped (2026-12-01)
+
+**State:** STOPPED BY THE USER DURING TASK 7'S REVIEW. Tasks 1 to 6 are complete and reviewed.
+Task 7 is implemented but NOT REVIEWED: 334 tests pass (implementer, and rerun by the controller).
+The app has never been launched, so nothing on screen has been seen. The review was stopped before
+it reported; ignore any partial output. User decisions D1 to D3 are in the ledger and task-7-brief.md.
+KEEP `Spikes/FocusSpike.swift`. Ask before deleting anything.
+
+- Design: `docs/architecture/` (approved, ADRs accepted)
+- Plan: `docs/superpowers/plans/2026-11-30-takeoff-launcher.md` (approved)
+- Ledger, rulings, reviews, mockup sources: `.superpowers/sdd/2026-11-30-takeoff-launcher/`
+- Mockup: [redacted] (layout B chosen)
+- Execution: subagent-driven, chosen by the user. No git: the user commits. Reviews use folder
+  snapshots and `diff -ruN`. Tests after implementation. No UI automation.
+
+## Run the spike
+
+    cd ~/Desktop/current_programs/takeoff-launcher
+    swiftc Spikes/FocusSpike.swift -o "$TMPDIR/focus-spike" && "$TMPDIR/focus-spike"
+
+Click-only mode: `FOCUS_SPIKE_MONITOR_ONLY=1 "$TMPDIR/focus-spike"`. Quit with Ctrl+C.
+
+## Checks
+
+| # | Check | Pass | Result |
+|---|---|---|---|
+| 1 | Type `one` in Notes, Cmd+Shift+Space, type `two`, Esc, type `three` without clicking | Panel shows `You typed: two`; Notes has `onethree` | **Passed** (screenshot, on the older build without the echo label) |
+| 2 | Same, opened with the menu bar **T** | Same | **Passed** (log, and user confirmed `three` landed in Notes) |
+| 3 | **Open Safari** when behind another window, hidden, minimized | Comes forward all three times | **Passed** (user): opens it; forward from behind another window, hidden (user wrote "ctrl h", taken as Cmd+H), and minimized |
+| 4 | Repeat 1 over a full-screen app, then on another Space | Same; no Space switch | **Full screen passed** (user and screenshot). Another Space: user accepted ("i did it on this monitor") |
+| 5 | Click the **T** while open | Closes and stays closed | Passed (user: clicking T again closes it) |
+| 6 | Flick and lift while moving, over the grey area | Some lines show a nonzero `momentumPhase` | **Passed** (log: gesture ends with phase 8, then momentumPhase 1, 4..., 8) |
+| 7 | `FOCUS_SPIKE_MONITOR_ONLY=1 "$TMPDIR/focus-spike"`, then click desktop, window, Dock | Closes every time | **Passed** (user: desktop with Finder in front, Finder window, Dock, desktop with Safari in front; log confirmed click-only mode) |
+| 8 | Watch throughout | macOS never asks for a permission | **Passed** (user: none asked). Recheck on TakeOff.app in Task 9, since Terminal's permissions can be inherited |
+
+Also seen: the shortcut opens the panel (user); Esc reaches the panel, swipe phases arrive, and
+clicking away closes it through loss of focus (logs).
+
+**Concern resolved by the log:** `appIsActive=true` appears for BOTH the shortcut and the T while the panel
+is key, but the frontmost app stays Notes, and by the next open the spike is inactive again. The T does
+not activate it differently from the shortcut. The global click monitor also hid a visible panel by
+itself once (click target not identified), and the T click logged no WARNING.
+
+**Resolved:** typing works. The field is visible and received `two`. The first report of typing not
+working was because the spike does nothing with the text.
+
+**Note:** that screenshot shows the build from before fix round 3, so that process had no focus logging.
+
+## Next
+
+1. (Wheel mice settled: D4, 90 points per line.) Dispatch a fresh Task 7 review (opus) with
+   task-7-brief.md, task-7-report.md and task-7-review.diff from the ledger folder. It was the next step.
+2. Fix rounds until clean. The base for fixes is the project as it stands; take a fresh snapshot, since
+   the session's scratch snapshots may be gone (task-7-review.diff is kept).
+3. The user tries it: `swift run TakeOff`, hand checks at the end of task-7-report.md. It summons once at
+   startup; there is no shortcut until Task 8. One copy at a time, or two could overwrite history.
+4. Task 8, then CLAUDE.md and README.md (below), Task 9, and the final whole-project review.
+
+**Open question for the user:** on a mouse without precise scrolling, one wheel line moves 0.44 items and
+snaps back; two advance one item (40 points per line, the implementer's unverified choice). Controller's
+recommendation: 90 points per line, so each line advances one item.
+
+**Concerns to settle in review:** an alert takes key status and closes the panel, including a history or
+scan alert at startup; Task 8 must handle a shortcut press while an alert is open; composing text may also
+filter; the system shadow replaces the prototype's. Summon-to-panel time is not measured.
+
+### Documentation (requested by the user on 2026-12-01)
+
+Create both at the project root after Task 8 and before the final review, so that review covers them.
+Write the README from the finished app; update measured numbers after Task 9.
+
+- [ ] `CLAUDE.md`: project guidance for Claude. Build and test commands, module boundaries, rules that
+  are not obvious from the code, and pointers to the overview, ADRs and this file. Do not repeat the
+  user's global rules.
+- [ ] `README.md`: what TakeOff is, requirements, build and install, use (shortcut, menu bar, keys,
+  scrolling), settings, where history is stored, privacy (no permissions), troubleshooting,
+  architecture summary, tests, and the focus spike.
+
+### Give the Task 7 and 8 implementers (the plan file lacks these)
+
+- Read the ledger's rulings. Those that bind: R12 and R13 (call session.step and so on; motion is
+  private(set)), R25 (the Composition Root ranks, then calls icons.prepare), R26, R31, R33, R37.
+- Make the search field first responder on every summon. Keep BOTH the mouse-down monitor and
+  loss of key status. Redraw only the icon onIconReady names; draw at most nine.
+- Menu bar click: copy the spike's technique (panel visibility captured at mouse-down, matched by
+  event timestamp; fall back to isVisible for clicks with no mouse-down, such as VoiceOver).
+- Magic Mouse on this Mac: phase 4 while moving, phase 8 at lift, then momentumPhase 1, 4..., 8 with
+  phase 0. Momentum begins on the very next event.
+- NSMouseInRect can miss the top pixel row of a screen; include it when choosing the screen.
+- GlobalShortcut.replace with the active shortcut does nothing (R4).
+- Names are re-folded on every keystroke: measure with 120 apps before caching anything.
+
+### Add to Task 9
+
+- Safari and the three `path:` games in ~/Applications are listed and open (unverified by anyone).
+- Recheck on TakeOff.app that macOS asks for no permission.
+- Update the overview: the diagram (R25), open questions 1 to 3 answered yes, and the rulings.
+- Deferred minor findings are in the ledger for the final review.

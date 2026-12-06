@@ -1,0 +1,10 @@
+# SwiftPM and Scripts/build-app.sh output
+.build/
+build/
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Working ledgers, review snapshots and diffs from Claude-driven development (kept locally only)
+.superpowers/

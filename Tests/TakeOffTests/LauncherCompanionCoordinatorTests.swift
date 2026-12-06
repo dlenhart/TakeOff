@@ -1,0 +1,342 @@
+import AppKit
+import Testing
+@testable import TakeOff
+
+@MainActor
+struct LauncherCompanionCoordinatorTests {
+    @MainActor
+    private final class FakeLauncher: HoldableLauncher {
+        var isOpen = true
+        var isHeldOpen = false
+        var takeTypingAgainCount = 0
+        var eventLog: EventLog?
+        func takeTypingAgain() {
+            takeTypingAgainCount += 1
+            eventLog?.events.append("takeTypingAgain")
+        }
+    }
+
+    @MainActor
+    private final class FakeCompanionWindow: LauncherCompanionWindow {
+        var isVisible = false
+        var isRecording = false
+        var isFloatingAboveLauncher = false
+        var handsFocusBackOnClose = true
+        var onClose: ((NSRunningApplication?) -> Void)?
+        var showCount = 0
+        var closeCount = 0
+        func show() { showCount += 1; isVisible = true }
+        var handsFocusBackOnCloseWhenClosed: Bool?
+        /// Closes as the real window does: the flag is read first, then `onClose` runs.
+        func close() {
+            closeCount += 1
+            handsFocusBackOnCloseWhenClosed = handsFocusBackOnClose
+            onClose?(NSRunningApplication.current)
+        }
+    }
+
+    @MainActor
+    private final class Parts {
+        let launcher = FakeLauncher()
+        let window = FakeCompanionWindow()
+        let helpWindow = FakeCompanionWindow()
+        let log = EventLog()
+        var pendingThen: [@MainActor () -> Void] = []
+        var cancelCount = 0
+        var handedBackTo: [NSRunningApplication?] = []
+        let coordinator: LauncherCompanionCoordinator
+
+        init() {
+            let launcher = launcher
+            launcher.eventLog = log
+            let log = log
+            // The coordinator is built in the initializer body below, so the closure reaches the recording through a box.
+            let box = Box()
+            coordinator = LauncherCompanionCoordinator(launcher: launcher, windows: [window, helpWindow]) { application, then in
+                log.events.append("handFocusBack")
+                box.parts?.handedBackTo.append(application)
+                box.parts?.pendingThen.append(then)
+                return { box.parts?.cancelCount += 1 }
+            }
+            box.parts = self
+        }
+
+        final class Box { weak var parts: Parts? }
+    }
+
+    private let application = NSRunningApplication.current
+
+    @Test func gearHoldsTheLauncherAndFloatsSettings() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        #expect(parts.launcher.isHeldOpen)
+        #expect(parts.window.isFloatingAboveLauncher)
+        #expect(!parts.window.handsFocusBackOnClose)
+        #expect(parts.window.showCount == 1)
+    }
+
+    @Test func gearWithSettingsAlreadyOpenHoldsTheLauncherAndFloatsSettings() {
+        let parts = Parts()
+        parts.window.isVisible = true
+        parts.coordinator.openFromLauncher(parts.window)
+        #expect(parts.launcher.isHeldOpen)
+        #expect(parts.window.isFloatingAboveLauncher)
+        #expect(!parts.window.handsFocusBackOnClose)
+        #expect(parts.window.showCount == 1)
+    }
+
+    @Test func closingSettingsHandsFocusBackThenRefocusesTheLauncher() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        let onClose = try #require(parts.window.onClose)
+        onClose(application)
+        #expect(parts.log.events == ["handFocusBack"])
+        #expect(parts.handedBackTo.first == application)
+        #expect(parts.launcher.takeTypingAgainCount == 0)
+        #expect(parts.launcher.isHeldOpen)
+        parts.pendingThen.forEach { $0() }
+        #expect(parts.log.events == ["handFocusBack", "takeTypingAgain"])
+        #expect(!parts.launcher.isHeldOpen)
+        #expect(!parts.window.isFloatingAboveLauncher)
+        #expect(parts.window.handsFocusBackOnClose)
+    }
+
+    @Test func closingSettingsAfterTheLauncherClosedMakesNoCoordinatorHandBack() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.launcher.isOpen = false
+        parts.coordinator.launcherDidClose()
+        let onClose = try #require(parts.window.onClose)
+        onClose(application)
+        // The window, as the single owner of the hand-back, does it.
+        #expect(parts.log.events.isEmpty)
+        #expect(parts.launcher.takeTypingAgainCount == 0)
+    }
+
+    @Test func closingMenuOpenedSettingsMakesNoCoordinatorHandBack() throws {
+        let parts = Parts()
+        parts.window.isVisible = true
+        let onClose = try #require(parts.window.onClose)
+        onClose(application)
+        #expect(parts.log.events.isEmpty)
+    }
+
+    @Test func refocusIsSkippedWhenTheLauncherClosedMeanwhile() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        let onClose = try #require(parts.window.onClose)
+        onClose(application)
+        parts.launcher.isOpen = false
+        parts.coordinator.launcherDidClose()
+        parts.pendingThen.forEach { $0() }
+        #expect(parts.launcher.takeTypingAgainCount == 0)
+    }
+
+    @Test func launcherClosingCancelsAPendingRefocus() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        let onClose = try #require(parts.window.onClose)
+        onClose(application)
+        #expect(parts.cancelCount == 0)
+        parts.coordinator.launcherDidClose()
+        #expect(parts.cancelCount == 1)
+    }
+
+    @Test func launcherClosingTurnsSettingsIntoAnOrdinaryWindow() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.launcherDidClose()
+        #expect(!parts.window.isFloatingAboveLauncher)
+        #expect(parts.window.handsFocusBackOnClose)
+        #expect(!parts.launcher.isHeldOpen)
+        #expect(parts.window.closeCount == 0)
+    }
+
+    @Test func outsideClickWhileHeldClosesSettingsToo() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        // The presenter reports the launcher closed before it reports the outside click.
+        parts.coordinator.launcherDidClose()
+        parts.coordinator.launcherClosedByOutsideClick()
+        #expect(parts.window.closeCount == 1)
+    }
+
+    @Test func outsideClickWhileHeldClosesSettingsWithoutHandingFocusBack() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.launcher.isOpen = false
+        parts.coordinator.launcherDidClose()
+        parts.coordinator.launcherClosedByOutsideClick()
+        #expect(parts.window.closeCount == 1)
+        #expect(parts.window.handsFocusBackOnCloseWhenClosed == false)
+        #expect(parts.log.events.isEmpty)
+        #expect(parts.launcher.takeTypingAgainCount == 0)
+        #expect(parts.window.handsFocusBackOnClose)
+    }
+
+    @Test func outsideClickOnALaterSummonLeavesOrdinarySettingsOpen() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.launcherDidClose()
+        // A later summon without the gear, then an outside click closes the launcher again.
+        parts.coordinator.launcherDidClose()
+        parts.coordinator.launcherClosedByOutsideClick()
+        #expect(parts.window.closeCount == 0)
+    }
+
+    @Test func outsideClickWithMenuOpenedSettingsLeavesItOpen() {
+        let parts = Parts()
+        parts.window.isVisible = true
+        parts.coordinator.launcherDidClose()
+        parts.coordinator.launcherClosedByOutsideClick()
+        #expect(parts.window.closeCount == 0)
+    }
+
+    @Test func shortcutIsIgnoredWhileSettingsRecords() {
+        let parts = Parts()
+        parts.window.isVisible = true
+        parts.window.isRecording = true
+        #expect(parts.coordinator.shouldIgnoreShortcut)
+        parts.window.isRecording = false
+        #expect(!parts.coordinator.shouldIgnoreShortcut)
+        parts.window.isVisible = false
+        parts.window.isRecording = true
+        #expect(!parts.coordinator.shouldIgnoreShortcut)
+    }
+
+    // MARK: Two companions
+
+    @Test func twoCompanionsHoldTheLauncherUntilBothClose() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        let closeSettings = try #require(parts.window.onClose)
+        closeSettings(application)
+        #expect(parts.log.events.isEmpty)
+        #expect(parts.launcher.isHeldOpen)
+        #expect(parts.helpWindow.isFloatingAboveLauncher)
+        let closeHelp = try #require(parts.helpWindow.onClose)
+        closeHelp(application)
+        #expect(parts.log.events == ["handFocusBack"])
+        parts.pendingThen.forEach { $0() }
+        #expect(parts.log.events == ["handFocusBack", "takeTypingAgain"])
+        #expect(!parts.launcher.isHeldOpen)
+    }
+
+    @Test func theLastCloseHandsBackToTheAppSavedByTheFirst() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        let closeSettings = try #require(parts.window.onClose)
+        closeSettings(application)
+        let closeHelp = try #require(parts.helpWindow.onClose)
+        closeHelp(nil)
+        #expect(parts.handedBackTo.count == 1)
+        #expect(parts.handedBackTo.first == application)
+    }
+
+    @Test func outsideClickClosesEveryCompanionOpenedFromTheLauncher() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        parts.launcher.isOpen = false
+        parts.coordinator.launcherDidClose()
+        parts.coordinator.launcherClosedByOutsideClick()
+        #expect(parts.window.closeCount == 1)
+        #expect(parts.helpWindow.closeCount == 1)
+        #expect(parts.window.handsFocusBackOnCloseWhenClosed == false)
+        #expect(parts.helpWindow.handsFocusBackOnCloseWhenClosed == false)
+        #expect(parts.log.events.isEmpty)
+        #expect(parts.window.handsFocusBackOnClose)
+        #expect(parts.helpWindow.handsFocusBackOnClose)
+    }
+
+    @Test func launcherClosingTurnsEveryCompanionIntoAnOrdinaryWindow() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        parts.coordinator.launcherDidClose()
+        for window in [parts.window, parts.helpWindow] {
+            #expect(!window.isFloatingAboveLauncher)
+            #expect(window.handsFocusBackOnClose)
+            #expect(window.closeCount == 0)
+        }
+        #expect(!parts.launcher.isHeldOpen)
+    }
+
+    @Test func openingACompanionCancelsAPendingRefocus() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        let closeSettings = try #require(parts.window.onClose)
+        closeSettings(application)
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        #expect(parts.cancelCount == 1)
+        #expect(parts.launcher.isHeldOpen)
+    }
+
+    @Test func closingAMenuOpenedCompanionKeepsAPendingRefocus() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        let closeSettings = try #require(parts.window.onClose)
+        closeSettings(application)
+        parts.helpWindow.isVisible = true
+        let closeHelp = try #require(parts.helpWindow.onClose)
+        closeHelp(application)
+        #expect(parts.cancelCount == 0)
+        parts.pendingThen.forEach { $0() }
+        #expect(parts.launcher.takeTypingAgainCount == 1)
+    }
+
+    @Test func helpNeverBlocksTheShortcut() {
+        let parts = Parts()
+        parts.helpWindow.isVisible = true
+        parts.helpWindow.isRecording = false
+        #expect(!parts.coordinator.shouldIgnoreShortcut)
+    }
+
+    // MARK: Follow-ups
+
+    @Test func aMenuOpenedCompanionFloatsWhileTheLauncherIsHeld() {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.showFromMenu(parts.helpWindow)
+        #expect(parts.helpWindow.isFloatingAboveLauncher)
+        #expect(parts.helpWindow.handsFocusBackOnClose)
+        #expect(parts.helpWindow.showCount == 1)
+    }
+
+    @Test func aMenuOpenedCompanionDoesNotFloatWithoutAHold() {
+        let parts = Parts()
+        parts.coordinator.showFromMenu(parts.helpWindow)
+        #expect(!parts.helpWindow.isFloatingAboveLauncher)
+        #expect(parts.helpWindow.showCount == 1)
+    }
+
+    @Test func openingACompanionDuringAHandBackKeepsItsTarget() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        let windowClose = try #require(parts.window.onClose)
+        windowClose(application)
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        let helpWindowClose = try #require(parts.helpWindow.onClose)
+        helpWindowClose(nil)
+        #expect(parts.handedBackTo.count == 2)
+        #expect(parts.handedBackTo.last == application)
+    }
+
+    @Test func closingAMenuOpenedCompanionKeepsTheHoldOfAnother() throws {
+        let parts = Parts()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.coordinator.showFromMenu(parts.helpWindow)
+        let helpWindowClose = try #require(parts.helpWindow.onClose)
+        helpWindowClose(application)
+        #expect(parts.log.events.isEmpty)
+        #expect(parts.launcher.isHeldOpen)
+        #expect(!parts.helpWindow.isFloatingAboveLauncher)
+        let windowClose = try #require(parts.window.onClose)
+        windowClose(application)
+        #expect(parts.log.events == ["handFocusBack"])
+        parts.pendingThen.forEach { $0() }
+        #expect(parts.log.events == ["handFocusBack", "takeTypingAgain"])
+    }
+}
