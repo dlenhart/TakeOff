@@ -1,19 +1,18 @@
 import Carbon.HIToolbox
 
-/// Registers shortcuts with Carbon's hot key service, which needs no privacy permission, and reports their presses.
-///
-/// There is no event tap and no keyboard monitor: macOS delivers only the registered combination to TakeOff.
+/// Registers shortcuts with Carbon's hot key service and reports presses. macOS delivers only the registered combo,
+/// so no keyboard monitor or permission is needed.
 @MainActor
 final class CarbonHotKeys {
-    /// 'TRSK': marks TakeOff's registrations in Carbon's shared table.
+    /// 'TRSK', tagging TakeOff's registrations.
     private static let signature = OSType(0x5452_534B)
 
     private var pressHandler: EventHandlerRef?
 
-    /// Called on the main actor for every press of any combination registered here.
+    /// Called for every press of a registered shortcut.
     var onPressed: (() -> Void)?
 
-    /// Creates a registrar; the press handler is installed with the first registration.
+    /// The press handler is installed on first registration.
     init() {}
 
     isolated deinit {
@@ -21,9 +20,7 @@ final class CarbonHotKeys {
         RemoveEventHandler(pressHandler)
     }
 
-    /// Registers `shortcut` exclusively, so another app that also asks exclusively is refused instead of sharing it.
-    ///
-    /// Throws `ShortcutError.unavailable` with Carbon's status when the handler or the registration is refused.
+    /// Registers `shortcut` exclusively. Throws `ShortcutError.unavailable` if Carbon refuses.
     func register(_ shortcut: Shortcut) throws -> EventHotKeyRef {
         try installPressHandlerIfNeeded()
         var registration: EventHotKeyRef?
@@ -34,9 +31,9 @@ final class CarbonHotKeys {
         return registration
     }
 
-    /// Removes a registration made by `register`.
+    /// Removes a registration.
     func unregister(_ registration: EventHotKeyRef) {
-        // The only failure is an invalid reference, which `register` never returns, so one is a programming error.
+        // Can only fail for an invalid ref, which `register` never returns.
         let status = UnregisterEventHotKey(registration)
         precondition(status == noErr, "UnregisterEventHotKey returned \(status)")
     }
@@ -44,17 +41,17 @@ final class CarbonHotKeys {
     private func installPressHandlerIfNeeded() throws {
         guard pressHandler == nil else { return }
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        // Unretained: the handler is removed in deinit, before this object is gone.
+        // Unretained: deinit removes the handler first.
         let context = Unmanaged.passUnretained(self).toOpaque()
         let status = InstallEventHandler(GetApplicationEventTarget(), Self.handlePress, 1, &eventType, context, &pressHandler)
         guard status == noErr else { throw ShortcutError.unavailable(status: status) }
     }
 
-    // Carbon calls this from C, outside Swift's actor checking.
+    // Called from C by Carbon.
     private nonisolated static let handlePress: EventHandlerUPP = { _, _, context in
         guard let context else { return OSStatus(eventNotHandledErr) }
         let hotKeys = Unmanaged<CarbonHotKeys>.fromOpaque(context).takeUnretainedValue()
-        // Hot key events are dispatched by the main event loop, so this is already the main actor's thread.
+        // Hot key events arrive on the main thread.
         MainActor.assumeIsolated { hotKeys.onPressed?() }
         return noErr
     }

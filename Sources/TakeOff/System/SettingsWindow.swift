@@ -1,14 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Shows the settings window: opening it activates TakeOff, and closing it returns focus to the app used before.
+/// The Settings window.
 @MainActor
 final class SettingsWindow: FocusReturningWindowController {
     private let model: SettingsWindowModel
 
-    /// Creates the controller; the window itself is made when first shown.
-    ///
-    /// `catalog` supplies the apps the picker lists.
+    /// The window is created on first show; `catalog` supplies the picker's apps.
     init(settings: Settings, catalog: CatalogMonitor, problems: ProblemReporter) {
         model = SettingsWindowModel(settings: settings, catalogState: { catalog.state })
         super.init(problems: problems)
@@ -17,20 +15,20 @@ final class SettingsWindow: FocusReturningWindowController {
     /// Whether a shortcut is being recorded.
     var isRecording: Bool { model.isRecording }
 
-    /// The title bar text.
-    override var windowTitle: String { "TakeOff Settings" }
+    /// Title bar text.
+    override var windowTitle: String { UserText.Windows.settingsTitle }
 
-    /// Hosts the settings form.
+    /// The form.
     override func makeContentViewController() -> NSViewController {
         NSHostingController(rootView: SettingsView(model: model))
     }
 
-    /// Shows current values.
+    /// Loads current values.
     override func prepareToAppear() {
         model.refresh()
     }
 
-    /// Stops any shortcut recording and closes the app picker, which would otherwise still be open on the next show.
+    /// Stops recording and closes the picker so neither is still open next time.
     override func prepareToClose() {
         model.cancelRecording()
         model.closeAppPicker()

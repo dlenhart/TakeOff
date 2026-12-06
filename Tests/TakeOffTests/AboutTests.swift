@@ -4,18 +4,18 @@ import Testing
 
 struct AboutTests {
     @Test func theAboutLinesAreExact() {
-        #expect(AboutText.productLine == "TakeOff Launcher")
-        #expect(AboutText.copyrightLine == "© 2026 Drew D. Lenhart")
-        #expect(AboutText.companyLine == "dd/l software")
+        #expect(UserText.About.productLine == "TakeOff Launcher")
+        #expect(UserText.About.copyrightLine == "© 2026 Drew D. Lenhart")
+        #expect(UserText.About.companyLine == "dd/l software")
     }
 
     @Test(arguments: [("1.0.0", "Version 1.0.0"), ("", "Version dev")])
     func theVersionLineNamesTheBundleVersion(bundleVersion: String, expected: String) {
-        #expect(AboutText.versionLine(bundleVersion: bundleVersion) == expected)
+        #expect(UserText.About.versionLine(bundleVersion: bundleVersion) == expected)
     }
 
     @Test func noBundleVersionIsDev() {
-        #expect(AboutText.versionLine(bundleVersion: nil) == "Version dev")
+        #expect(UserText.About.versionLine(bundleVersion: nil) == "Version dev")
     }
 }
 

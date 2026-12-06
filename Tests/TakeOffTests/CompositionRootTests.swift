@@ -186,19 +186,19 @@ struct CompositionRootTests {
 
 struct HistoryProblemMessageTests {
     @Test func eachMessageSaysWhatHappenedAndWhatToDo() {
-        let moved = HistoryProblemMessage.text(for: HistoryError.unreadable(movedTo: "/kept/here.json"))
+        let moved = UserText.History.problem(for: HistoryError.unreadable(movedTo: "/kept/here.json"))
         #expect(moved.contains("/kept/here.json") && moved.contains("ordering starts over"))
 
-        let untouched = HistoryProblemMessage.text(for: HistoryError.unreadable(movedTo: nil))
+        let untouched = UserText.History.problem(for: HistoryError.unreadable(movedTo: nil))
         #expect(untouched.contains("will not be saved") && untouched.contains("reopen TakeOff"))
 
-        let newer = HistoryProblemMessage.text(for: HistoryError.fromNewerVersion(7))
+        let newer = UserText.History.problem(for: HistoryError.fromNewerVersion(7))
         #expect(newer.contains("format 7") && newer.contains("will not be saved") && newer.contains("Open the newer version"))
 
-        let unwritable = HistoryProblemMessage.text(for: HistoryError.unwritable(reason: "The disk is full."))
+        let unwritable = UserText.History.problem(for: HistoryError.unwritable(reason: "The disk is full."))
         #expect(unwritable.contains("The disk is full.") && unwritable.contains("until TakeOff quits") && unwritable.contains("free disk space"))
 
-        let other = HistoryProblemMessage.text(for: TestFailure(message: "odd"))
+        let other = UserText.History.problem(for: TestFailure(message: "odd"))
         #expect(other.contains("odd") && other.contains("will not be saved"))
     }
 }

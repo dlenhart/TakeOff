@@ -1,21 +1,19 @@
 import Foundation
 
-/// The state of one summon: the query, the layout it produces, and the carousel motion.
+/// State for one summon: the query, the resulting layout, and the carousel position.
 public struct LauncherSession: Equatable, Sendable {
-    /// The raw text last given to `updateQuery`, untrimmed.
+    /// The text last passed to `updateQuery`, untrimmed.
     public private(set) var query: String
-    /// The applications in slot order for the current query.
+    /// Apps in slot order for the current query.
     public private(set) var layout: CarouselLayout
-    /// The carousel position, driven through the forwarding methods so it always matches `layout`.
+    /// Changed only through the methods below, so it always matches `layout`.
     public private(set) var motion: CarouselMotion
 
     private let applications: [InstalledApplication]
     private let scores: [ApplicationIdentity: Double]
     private let prioritizedIdentities: [ApplicationIdentity]
 
-    /// Starts with an empty query: every application, ranked by `scores`, arranged unfiltered.
-    /// `prioritizedIdentities` apps rank ahead of the rest within each match quality, in the given order, for every later query too.
-    /// Momentum is ignored until the first `gestureBegan`.
+    /// Starts unfiltered. `prioritizedIdentities` rank ahead of the rest, in that order, for every query.
     public init(
         applications: [InstalledApplication],
         scores: [ApplicationIdentity: Double],
@@ -30,40 +28,38 @@ public struct LauncherSession: Equatable, Sendable {
         self.motion = Self.makeMotion(for: layout)
     }
 
-    /// The application under the carousel center; nil when nothing matches.
+    /// The app in the centre; nil when nothing matches.
     public var selectedApplication: InstalledApplication? {
         guard let selectedIndex = motion.selectedIndex else { return nil }
         return layout.applications[selectedIndex]
     }
 
-    /// Forwards to `CarouselMotion.step(_:)`.
+    /// See `CarouselMotion.step(_:)`.
     public mutating func step(_ direction: Int) {
         motion.step(direction)
     }
 
-    /// Forwards to `CarouselMotion.gestureBegan()`.
+    /// See `CarouselMotion.gestureBegan()`.
     public mutating func gestureBegan() {
         motion.gestureBegan()
     }
 
-    /// Forwards to `CarouselMotion.scrolled(byPoints:)`, including its `nonFiniteDelta` error.
+    /// See `CarouselMotion.scrolled(byPoints:)`.
     public mutating func scrolled(byPoints delta: Double) throws {
         try motion.scrolled(byPoints: delta)
     }
 
-    /// Forwards to `CarouselMotion.momentumScrolled(byPoints:)`, including its `nonFiniteDelta` error.
+    /// See `CarouselMotion.momentumScrolled(byPoints:)`.
     public mutating func momentumScrolled(byPoints delta: Double) throws {
         try motion.momentumScrolled(byPoints: delta)
     }
 
-    /// Forwards to `CarouselMotion.settle()`.
+    /// See `CarouselMotion.settle()`.
     public mutating func settle() {
         motion.settle()
     }
 
-    /// Stores `text`, rebuilds the layout from the original applications and scores, and restarts motion.
-    ///
-    /// Motion returns to 0 with momentum ignored, so scroll inertia from before typing cannot move the new list.
+    /// Filters by `text` and restarts at the first item.
     public mutating func updateQuery(_ text: String) {
         query = text
         layout = Self.makeLayout(query: text, applications: applications, scores: scores, prioritizedIdentities: prioritizedIdentities)
@@ -77,13 +73,12 @@ public struct LauncherSession: Equatable, Sendable {
         prioritizedIdentities: [ApplicationIdentity]
     ) -> CarouselLayout {
         let matches = NameMatcher.matches(query: query, in: applications, scores: scores, prioritizedIdentities: prioritizedIdentities)
-        // A blank query is the unfiltered view, which gets the alternating arrangement.
+        // A blank query is the unfiltered view, which alternates sides.
         let isFiltered = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return SlotArrangement.arrange(matches, isFiltered: isFiltered)
     }
 
-    /// Fresh motion at 0 with momentum ignored, so inertia from a flick that began before the summon
-    /// or before typing cannot move the list until a new gesture begins.
+    // Ignores momentum so a flick from before the summon or before typing can't move the new list.
     private static func makeMotion(for layout: CarouselLayout) -> CarouselMotion {
         var motion = CarouselMotion(itemCount: layout.applications.count, isLooping: layout.isLooping)
         motion.ignoreMomentum()

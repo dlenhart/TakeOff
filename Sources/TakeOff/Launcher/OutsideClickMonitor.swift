@@ -1,19 +1,19 @@
 import AppKit
 
-/// Reports clicks that land outside TakeOff, only while the panel is open.
+/// Reports clicks outside TakeOff while the panel is open.
 @MainActor
 final class OutsideClickMonitor {
     private let install: (@escaping () -> Void) -> Void
     private let remove: () -> Void
     private var isRunning = false
 
-    /// Creates a monitor; `install` starts watching with the given click handler and `remove` stops watching.
+    /// `install` starts watching with the click handler; `remove` stops.
     init(install: @escaping (@escaping () -> Void) -> Void, remove: @escaping () -> Void) {
         self.install = install
         self.remove = remove
     }
 
-    /// Creates a monitor that watches mouse-down events of other apps, which needs no privacy permission.
+    /// Watches other apps' mouse-downs, which needs no permission.
     convenience init(problems: ProblemReporter) {
         var eventMonitor: Any?
         self.init(
@@ -24,10 +24,7 @@ final class OutsideClickMonitor {
                     onClick()
                 }
                 guard eventMonitor == nil else { return }
-                problems.report(
-                    .internalFault,
-                    message: "TakeOff could not watch for clicks outside its panel. Press Esc to close the panel, and reopen TakeOff.",
-                    isAlert: true)
+                problems.report(.internalFault, message: UserText.Launcher.outsideClickWatchFailed, isAlert: true)
             },
             remove: {
                 guard let installedMonitor = eventMonitor else { return }
@@ -36,24 +33,22 @@ final class OutsideClickMonitor {
             })
     }
 
-    /// Whether a click the global monitor reported landed on one of TakeOff's own windows.
-    ///
-    /// The global monitor is meant to see only other apps' clicks, but while TakeOff is not the active app, the click
-    /// that activates it, such as the first click into Settings floating above the launcher, is reported too (seen
-    /// in a log, 2026-12-06: the "outside" click hit the Settings window). Such a click is not outside TakeOff.
+    /// Whether a reported click hit one of TakeOff's own windows.
+    /// While TakeOff is inactive, the global monitor also reports the click that activates it, such as the first
+    /// click into Settings. That click isn't outside.
     nonisolated static func isClickOnOwnWindow(clickedWindowNumber: Int, ownWindowNumbers: [Int]) -> Bool {
-        // Zero means the event names no window: the click was on the desktop or another app's area.
+        // 0 means no window: the desktop or another app.
         clickedWindowNumber != 0 && ownWindowNumbers.contains(clickedWindowNumber)
     }
 
-    /// Starts watching; must be stopped before it is started again.
+    /// Starts watching; stop before starting again.
     func start(onClick: @escaping () -> Void) {
         precondition(!isRunning, "OutsideClickMonitor is already running")
         isRunning = true
         install(onClick)
     }
 
-    /// Stops watching; stopping when not running does nothing.
+    /// Stops watching.
     func stop() {
         guard isRunning else { return }
         isRunning = false

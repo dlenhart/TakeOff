@@ -23,13 +23,13 @@ struct FocusReturningWindowControllerTests {
 
     @Test func windowWillCloseRunsPrepareToCloseThenOnCloseEvenWhenNotHandingFocusBack() {
         let controller = makeController()
-        controller.handsFocusBackOnClose = false
+        controller.isHandingFocusBackOnClose = false
         var previousApplications: [NSRunningApplication?] = []
         controller.onClose = { [unowned controller] application in
             controller.events.append("onClose")
             previousApplications.append(application)
             // The owner resetting the flag here must not turn into a hand-back; headless, only that it does not crash.
-            controller.handsFocusBackOnClose = true
+            controller.isHandingFocusBackOnClose = true
         }
         controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         #expect(controller.events == ["prepareToClose", "onClose"])
@@ -41,13 +41,13 @@ struct FocusReturningWindowControllerTests {
 struct FocusHandbackAwaitingDeactivationTests {
     @Test func withNoApplicationThenRunsAtOnce() {
         var didRun = false
-        _ = LauncherCompanionCoordinator.handFocusBackAndAwaitDeactivation(nil) { didRun = true }
+        _ = FocusHandback.handFocusBackAndAwaitDeactivation(nil) { didRun = true }
         #expect(didRun)
     }
 
     @Test func withTheCurrentApplicationThenRunsAtOnce() {
         var didRun = false
-        _ = LauncherCompanionCoordinator.handFocusBackAndAwaitDeactivation(NSRunningApplication.current) { didRun = true }
+        _ = FocusHandback.handFocusBackAndAwaitDeactivation(NSRunningApplication.current) { didRun = true }
         #expect(didRun)
     }
 }

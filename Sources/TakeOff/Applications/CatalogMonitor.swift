@@ -1,21 +1,19 @@
 import Foundation
 import TakeOffCore
 
-/// Keeps the in-memory application list current by running scans one at a time.
-///
-/// The latest good list survives a failed scan, so the launcher stays usable when a rescan goes wrong.
+/// Keeps the app list current, one scan at a time. A failed scan keeps the last good list.
 @MainActor
 final class CatalogMonitor {
-    /// What the monitor currently knows.
+    /// What the monitor knows right now.
     enum State: Equatable {
-        /// No scan has finished yet, or one is running after a failure.
+        /// No scan has finished, or one is retrying after a failure.
         case loading
-        /// The latest successful scan.
+        /// The latest good scan.
         case ready(CatalogSnapshot)
-        /// A scan failed and no earlier list exists.
+        /// A scan failed and there's no earlier list.
         case failed
 
-        /// Whether a list of applications is held.
+        /// Whether there's an app list.
         var isReady: Bool {
             guard case .ready = self else { return false }
             return true
@@ -29,20 +27,20 @@ final class CatalogMonitor {
     private var isRescanRequested = false
     private var hasFailedSinceLastSuccess = false
 
-    /// Called after every failed scan, once `state` says what is left to show.
+    /// Called after each failed scan, once `state` is updated.
     var onFailure: (() -> Void)?
 
-    /// Starts as `loading`; call `rescan` to begin the first scan.
+    /// Starts as `loading` until the first `rescan` finishes.
     private(set) var state: State = .loading
 
-    /// Creates a monitor over `catalog`; `onSnapshot` receives every successful scan.
+    /// `onSnapshot` gets every successful scan.
     init(catalog: any ApplicationCatalog, problems: ProblemReporter, onSnapshot: @escaping (CatalogSnapshot) -> Void) {
         self.catalog = catalog
         self.problems = problems
         self.onSnapshot = onSnapshot
     }
 
-    /// Starts a scan. Requests made while one runs collapse into exactly one more scan after it.
+    /// Starts a scan. Requests during a scan collapse into one more scan afterwards.
     func rescan() {
         guard scanTask == nil else {
             isRescanRequested = true
@@ -54,12 +52,12 @@ final class CatalogMonitor {
         }
     }
 
-    /// Returns once no scan is running or requested; tests use it to know the monitor is quiet.
+    /// Returns when no scan is running or queued. For tests.
     func waitUntilIdle() async {
         await scanTask?.value
     }
 
-    /// A scan that starts from `failed` shows `loading`, whether it began with `rescan` or was queued behind another.
+    // A scan starting from `failed` shows `loading` again.
     private func showLoadingIfFailed() {
         if case .failed = state { state = .loading }
     }
@@ -73,7 +71,7 @@ final class CatalogMonitor {
     }
 
     private func scanOnce() async {
-        // Also covers the extra scan queued behind a failing one, which `rescan` never saw start.
+        // Covers a queued scan too, which `rescan` never saw start.
         showLoadingIfFailed()
         let snapshot: CatalogSnapshot
         do {
@@ -85,26 +83,26 @@ final class CatalogMonitor {
         state = .ready(snapshot)
         hasFailedSinceLastSuccess = false
         problems.resolve(.catalog)
-        reportOrResolve(.skippedLocations, paths: snapshot.skippedLocations, summary: "These folders could not be read, so some apps may be missing")
-        reportOrResolve(.malformedBundles, paths: snapshot.malformedBundles, summary: "These apps could not be used")
+        reportOrResolve(.skippedLocations, paths: snapshot.skippedLocations, message: UserText.Catalog.skippedFolders)
+        reportOrResolve(.malformedBundles, paths: snapshot.malformedBundles, message: UserText.Catalog.malformedBundles)
         onSnapshot(snapshot)
     }
 
     private func handleFailure(_ error: Error) {
-        let reason = (error as? CatalogError) == .unavailable ? "No application folder could be read." : error.localizedDescription
-        // One alert per outage: repeated failures update the menu bar message without interrupting again.
-        problems.report(.catalog, message: "Scanning for applications failed. \(reason)", isAlert: !hasFailedSinceLastSuccess)
+        let reason = (error as? CatalogError) == .unavailable ? UserText.Catalog.noFolderReadable : error.localizedDescription
+        // Alert once per outage; repeats only update the menu bar message.
+        problems.report(.catalog, message: UserText.Catalog.scanFailed(reason: reason), isAlert: !hasFailedSinceLastSuccess)
         hasFailedSinceLastSuccess = true
-        // The last good list is better than none; with no list, the panel needs to say so.
+        // Keep the last good list; with none, the panel shows the failure.
         if !state.isReady { state = .failed }
         onFailure?()
     }
 
-    private func reportOrResolve(_ problem: Problem, paths: [String], summary: String) {
+    private func reportOrResolve(_ problem: Problem, paths: [String], message: ([String]) -> String) {
         guard !paths.isEmpty else {
             problems.resolve(problem)
             return
         }
-        problems.report(problem, message: "\(summary): \(paths.joined(separator: ", "))", isAlert: false)
+        problems.report(problem, message: message(paths), isAlert: false)
     }
 }

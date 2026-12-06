@@ -1,76 +1,40 @@
 import Foundation
 import TakeOffCore
 
-/// Stores launch history as `launch-history.json` in one directory. It is the only writer of that file.
-///
-/// The user's saved history is never overwritten or lost by accident: a file that cannot be used is
-/// renamed aside rather than replaced, a file from a newer version is left alone, and writes are atomic.
+/// Stores launch history in `launch-history.json`; the only writer of that file.
+/// Never loses data: a bad file is renamed aside, a newer version's file is left alone, writes are atomic.
 @MainActor
 final class JsonLaunchHistoryRepository: LaunchHistoryRepository {
-    private static let fileName = "launch-history.json"
     private static let maximumSetAsideAttempts = 1_000
 
     private let directory: URL
     private let dateProvider: any DateProvider
     private let fileManager = FileManager.default
 
-    private var fileURL: URL { directory.appending(path: Self.fileName, directoryHint: .notDirectory) }
+    private var fileURL: URL { directory.appending(path: AppConstants.Files.history, directoryHint: .notDirectory) }
 
-    /// Creates a repository for `directory`; `dateProvider` only names set-aside files.
+    /// `dateProvider` is only used to name set-aside files.
     init(directory: URL, dateProvider: any DateProvider = SystemDateProvider()) {
         self.directory = directory
         self.dateProvider = dateProvider
     }
 
-    /// Reads the history. A missing file is an empty history.
-    ///
-    /// Throws `fromNewerVersion` for a newer file, leaving it in place. Throws `unreadable(movedTo:)`
-    /// when the bytes are invalid (the file is renamed aside first) or cannot be read at all (`movedTo`
-    /// is nil and the file stays, since its contents may be fine).
+    /// Reads the history; a missing file is empty history.
+    /// Throws `fromNewerVersion` (file left alone), or `unreadable` with where a bad file was moved, or nil if
+    /// it couldn't be read at all and was left in place.
     func load() throws -> LaunchHistory {
-        // Links are refused, never followed: the target is not ours to read, and a later save would replace the link.
-        let isLink: Bool
-        do {
-            isLink = try isSymbolicLinkAtHistoryPath()
-        } catch {
-            throw HistoryError.unreadable(movedTo: nil)
-        }
-        if isLink { throw HistoryError.unreadable(movedTo: nil) }
-
-        let data: Data
-        do {
-            data = try Data(contentsOf: fileURL)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return LaunchHistory()
-        } catch {
-            throw HistoryError.unreadable(movedTo: nil)
-        }
-
-        let decoder = JSONDecoder()
-        let version: Int
-        do {
-            version = try decoder.decode(LaunchHistoryVersionProbe.self, from: data).version
-        } catch {
-            throw try setAsideInvalidFile()
-        }
-        if version > LaunchHistoryDocument.currentVersion { throw HistoryError.fromNewerVersion(version) }
-        guard version == LaunchHistoryDocument.currentVersion else { throw try setAsideInvalidFile() }
-
-        do {
-            return try history(from: decoder.decode(LaunchHistoryDocument.self, from: data))
-        } catch {
-            throw try setAsideInvalidFile()
-        }
+        try refuseLinkAtHistoryPath()
+        guard let data = try readHistoryData() else { return LaunchHistory() }
+        try checkVersion(of: data)
+        return try decodeHistory(from: data)
     }
 
-    /// Replaces the stored history atomically, so the previous file survives any failure.
-    ///
-    /// Throws `unwritable` with a readable reason; equal histories produce identical bytes.
-    /// A symbolic link at the history path is refused, leaving the link and its target untouched.
+    /// Replaces the file atomically. Throws `unwritable`, including for a link at the history path.
+    /// Equal histories produce identical bytes.
     func save(_ history: LaunchHistory) throws {
         do {
             if try isSymbolicLinkAtHistoryPath() {
-                throw HistoryError.unwritable(reason: "\(Self.fileName) is a symbolic link; TakeOff does not replace links.")
+                throw HistoryError.unwritable(reason: UserText.History.historyIsLink(AppConstants.Files.history))
             }
             let data = try encodedData(for: history)
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -78,14 +42,49 @@ final class JsonLaunchHistoryRepository: LaunchHistoryRepository {
         } catch let error as HistoryError {
             throw error
         } catch let error as HistoryDateTextError {
-            throw HistoryError.unwritable(reason: "A launch day is outside the supported years 0001 to 9999 (\(error)).")
+            throw HistoryError.unwritable(reason: UserText.History.dayOutOfRange(error))
         } catch {
             throw HistoryError.unwritable(reason: error.localizedDescription)
         }
     }
 
-    /// Whether the history path is a link, checked without following it (lstat semantics).
-    /// Nothing there is not a link; any other failure to look (for example an unreadable parent) propagates.
+    /// Refuses links, since the target isn't ours and saving would replace the link. A failed check refuses too.
+    private func refuseLinkAtHistoryPath() throws {
+        guard (try? isSymbolicLinkAtHistoryPath()) == false else { throw HistoryError.unreadable(movedTo: nil) }
+    }
+
+    /// The file's bytes, or nil when there's no file. A file that can't be read is left in place.
+    private func readHistoryData() throws -> Data? {
+        do {
+            return try Data(contentsOf: fileURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        } catch {
+            throw HistoryError.unreadable(movedTo: nil)
+        }
+    }
+
+    /// Leaves a newer version's file alone; sets aside anything else that isn't the current version.
+    private func checkVersion(of data: Data) throws {
+        let version: Int
+        do {
+            version = try JSONDecoder().decode(LaunchHistoryVersionProbe.self, from: data).version
+        } catch {
+            throw try setAsideInvalidFile()
+        }
+        if version > LaunchHistoryDocument.currentVersion { throw HistoryError.fromNewerVersion(version) }
+        guard version == LaunchHistoryDocument.currentVersion else { throw try setAsideInvalidFile() }
+    }
+
+    private func decodeHistory(from data: Data) throws -> LaunchHistory {
+        do {
+            return try history(from: JSONDecoder().decode(LaunchHistoryDocument.self, from: data))
+        } catch {
+            throw try setAsideInvalidFile()
+        }
+    }
+
+    /// Whether the history path is a link, without following it. Nothing there counts as no.
     private func isSymbolicLinkAtHistoryPath() throws -> Bool {
         do {
             let attributes = try fileManager.attributesOfItem(atPath: fileURL.path(percentEncoded: false))
@@ -121,31 +120,23 @@ final class JsonLaunchHistoryRepository: LaunchHistoryRepository {
                 return .init(bundleIdentifier: identity.bundleIdentifier, path: identity.path, launches: launches)
             }
         let encoder = JSONEncoder()
-        // Sorted keys keep equal histories byte-identical; slashes stay readable in paths.
+        // Sorted keys make equal histories byte-identical; unescaped slashes keep paths readable.
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(LaunchHistoryDocument(version: LaunchHistoryDocument.currentVersion, applications: records))
     }
 
-    /// Renames the history file to a name that is not in use and returns the error to throw.
-    ///
-    /// `moveItem` never replaces an existing item (verified, including a dangling link at the destination:
-    /// it fails with "file exists"), so a collision is detected by the rename itself and earlier
-    /// set-asides survive. There is deliberately no separate existence pre-check, which would add a
-    /// second path that only a race could reach.
-    /// If no rename succeeds the original stays in place and `movedTo` is nil.
+    /// Renames the file to an unused name and returns the error to throw (`movedTo` nil if every rename failed).
+    /// `moveItem` never overwrites, so a taken name just fails and the next suffix is tried.
     private func setAsideInvalidFile() throws -> HistoryError {
         let timestamp: String
         do {
             timestamp = try HistoryDateText.timestamp(for: dateProvider.currentDate)
         } catch {
-            // Safe: without a timestamp nothing is renamed, so the original stays in place, which is
-            // exactly what `movedTo: nil` tells the caller.
+            // Nothing was renamed, which is what `movedTo: nil` says.
             return .unreadable(movedTo: nil)
         }
         for attempt in 1...Self.maximumSetAsideAttempts {
-            let suffix = attempt == 1 ? "" : "-\(attempt)"
-            let candidate = directory.appending(
-                path: "launch-history.unreadable-\(timestamp)\(suffix).json", directoryHint: .notDirectory)
+            let candidate = setAsideURL(timestamp: timestamp, attempt: attempt)
             do {
                 try fileManager.moveItem(at: fileURL, to: candidate)
                 return .unreadable(movedTo: candidate.path(percentEncoded: false))
@@ -157,9 +148,17 @@ final class JsonLaunchHistoryRepository: LaunchHistoryRepository {
         }
         return .unreadable(movedTo: nil)
     }
+
+    /// e.g. `launch-history.unreadable-20261206T101500Z.json`, then `...-2.json` and so on.
+    private func setAsideURL(timestamp: String, attempt: Int) -> URL {
+        let suffix = attempt == 1 ? "" : "-\(attempt)"
+        return directory.appending(
+            path: AppConstants.Files.setAsideHistoryPrefix + timestamp + suffix + AppConstants.Files.setAsideHistoryExtension,
+            directoryHint: .notDirectory)
+    }
 }
 
-/// Why bytes that decoded as JSON are still not a usable history.
+/// Why valid JSON is still not usable history.
 private enum InvalidHistoryError: Error {
     case emptyIdentity
     case repeatedApplication

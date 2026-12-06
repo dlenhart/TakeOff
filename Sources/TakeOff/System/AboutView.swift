@@ -1,28 +1,28 @@
 import AppKit
 import SwiftUI
 
-/// The content of the About window: icon, product, copyright, company and version, one per line.
+/// The About window: icon, product, copyright, company, version.
 struct AboutView: View {
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: WindowLayout.aboutLineSpacing) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
-                .frame(width: 96, height: 96)
-            Text(AboutText.productLine)
+                .frame(width: WindowLayout.aboutIconSize, height: WindowLayout.aboutIconSize)
+            Text(UserText.About.productLine)
                 .font(.headline)
                 .foregroundStyle(.takeOffPrimaryText)
-            Text(AboutText.copyrightLine)
+            Text(UserText.About.copyrightLine)
                 .foregroundStyle(.takeOffPrimaryText)
-            Text(AboutText.companyLine)
+            Text(UserText.About.companyLine)
                 .font(.headline)
                 .foregroundStyle(.takeOffPrimaryText)
-            Text(AboutText.versionLineForRunningApp)
+            Text(UserText.About.versionLineForRunningApp)
                 .font(.callout)
                 .foregroundStyle(.takeOffMutedText)
         }
         .multilineTextAlignment(.center)
-        .padding(24)
-        .frame(width: 300)
+        .padding(WindowLayout.contentPadding)
+        .frame(width: WindowLayout.aboutWidth)
         .background(.takeOffWindowBackground)
     }
 }

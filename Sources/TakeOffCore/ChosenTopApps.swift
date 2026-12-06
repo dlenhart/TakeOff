@@ -1,15 +1,14 @@
 import Foundation
 
-/// Reconciles the user's stored top-app picks with the apps actually installed.
+/// Matches the user's saved top-app picks against what is installed.
 public enum ChosenTopApps {
-    /// The most apps a user may pick.
+    /// The most apps a user can pick.
     public static let limit = 10
 
-    /// Maps stored picks to installed identities, in stored order, at most `limit`.
+    /// The installed apps for the saved picks, in saved order, at most `limit`.
     ///
-    /// A pick resolves to the installed app with the same identity; failing that, to the single installed
-    /// app sharing its bundle identifier, so a moved app stays picked. No match, or several, drops the pick:
-    /// guessing between copies would promote the wrong one. Picks resolving to the same app appear once.
+    /// A pick matches its exact identity, or else the one installed app with its bundle ID, so a moved app stays
+    /// picked. With no match or several copies the pick is dropped rather than guessing.
     public static func resolve(
         _ storedPicks: [ApplicationIdentity],
         in applications: [InstalledApplication]

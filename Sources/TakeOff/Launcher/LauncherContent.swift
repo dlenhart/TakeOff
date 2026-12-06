@@ -1,15 +1,15 @@
 import TakeOffCore
 
-/// What the panel shows. Everything except a carousel is a message in place of the selected name.
+/// What the panel shows. Everything but `carousel` is a message where the app name goes.
 enum LauncherContent: Equatable {
-    /// The first scan has not finished.
+    /// The first scan is still running.
     case loading
-    /// A scan finished and found nothing.
+    /// The scan found no apps.
     case noApplications
-    /// The typed text matches nothing.
+    /// Nothing matches the typed text.
     case noMatches
-    /// The scan failed and there is no earlier list.
+    /// The scan failed with no earlier list.
     case catalogFailed
-    /// Applications to choose from.
+    /// Apps to choose from.
     case carousel(LauncherSession)
 }

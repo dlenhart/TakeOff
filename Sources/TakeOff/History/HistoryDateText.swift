@@ -1,24 +1,24 @@
 import Foundation
 import TakeOffCore
 
-/// Raised when a value cannot be written as date text.
+/// Thrown when a date can't be written in the stored format.
 enum HistoryDateTextError: Error, Equatable {
-    /// The day or instant lies outside years 0001 to 9999, the range the stored format can express.
+    /// Outside years 0001 to 9999.
     case outOfSupportedRange
 }
 
-/// Converts between `LaunchDay` and the stored `yyyy-MM-dd` text, plus the set-aside file timestamp.
-///
-/// Everything is proleptic Gregorian in UTC. The conversion is plain integer arithmetic so it cannot
-/// vary with the machine's locale, calendar, or time zone, which would change what a file means.
+/// Converts `LaunchDay` to and from `yyyy-MM-dd`, and makes the timestamp for set-aside files.
+/// Plain integer maths in UTC, so the machine's locale, calendar or time zone can't change what a file means.
 enum HistoryDateText {
     private static let firstSupportedDay = daysSinceEpoch(year: 1, month: 1, day: 1)
     private static let lastSupportedDay = daysSinceEpoch(year: 9999, month: 12, day: 31)
     private static let secondsPerDay = 86_400
+    private static let secondsPerHour = 3_600
+    private static let secondsPerMinute = 60
     private static let asciiZero: UInt8 = 48
     private static let asciiHyphen: UInt8 = 45
 
-    /// The stored text for `day`, throwing `outOfSupportedRange` outside years 0001 to 9999.
+    /// `yyyy-MM-dd` for `day`.
     static func text(for day: LaunchDay) throws -> String {
         guard (firstSupportedDay...lastSupportedDay).contains(day.daysSinceEpoch) else {
             throw HistoryDateTextError.outOfSupportedRange
@@ -27,10 +27,8 @@ enum HistoryDateText {
         return formattedDate(year: year, month: month, day: dayOfMonth)
     }
 
-    /// The day for stored text, or nil unless the text is exactly what `text(for:)` would produce.
-    ///
-    /// Formatting the result back and comparing rejects impossible dates (2026-02-30), unpadded
-    /// fields, and trailing text with one check instead of one rule per mistake.
+    /// The day for `text`, or nil unless `text(for:)` would produce exactly that text.
+    /// The round trip rejects impossible dates, missing padding and trailing junk in one check.
     static func day(from text: String) -> LaunchDay? {
         let bytes = Array(text.utf8)
         guard bytes.count == 10, bytes[4] == asciiHyphen, bytes[7] == asciiHyphen else { return nil }
@@ -51,7 +49,7 @@ enum HistoryDateText {
         return day
     }
 
-    /// The UTC `yyyyMMdd'T'HHmmss'Z'` timestamp used in set-aside file names.
+    /// `yyyyMMdd'T'HHmmss'Z'` in UTC, for set-aside file names.
     static func timestamp(for date: Date) throws -> String {
         let flooredSeconds = date.timeIntervalSince1970.rounded(.down)
         let minimumSeconds = Double(firstSupportedDay * secondsPerDay)
@@ -61,13 +59,13 @@ enum HistoryDateText {
         }
         let seconds = Int(flooredSeconds)
         let (days, secondOfDay) = (seconds / secondsPerDay, seconds % secondsPerDay)
-        // Floor division: instants before 1970 must land on the earlier day.
+        // Round down so times before 1970 land on the right day.
         let adjustedDays = secondOfDay < 0 ? days - 1 : days
         let adjustedSecondOfDay = secondOfDay < 0 ? secondOfDay + secondsPerDay : secondOfDay
         let (year, month, dayOfMonth) = civilDate(fromDaysSinceEpoch: adjustedDays)
-        let hour = adjustedSecondOfDay / 3600
-        let minute = adjustedSecondOfDay % 3600 / 60
-        let second = adjustedSecondOfDay % 60
+        let hour = adjustedSecondOfDay / secondsPerHour
+        let minute = adjustedSecondOfDay % secondsPerHour / secondsPerMinute
+        let second = adjustedSecondOfDay % secondsPerMinute
         return formattedDate(year: year, month: month, day: dayOfMonth, separator: "")
             + "T" + twoDigits(hour) + twoDigits(minute) + twoDigits(second) + "Z"
     }

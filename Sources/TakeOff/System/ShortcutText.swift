@@ -1,10 +1,10 @@
 import Carbon.HIToolbox
 import Foundation
 
-/// Writes shortcuts the way macOS menus do, as in "⇧⌘Space".
+/// Writes shortcuts like macOS menus do, e.g. "⇧⌘Space".
 @MainActor
 enum ShortcutText {
-    /// Names for keys whose character is invisible or ambiguous; other keys are named by the keyboard layout.
+    /// Keys with no visible character; others come from the keyboard layout.
     private static let specialKeyNames: [Int: String] = [
         kVK_Space: "Space", kVK_Return: "↩", kVK_ANSI_KeypadEnter: "⌤", kVK_Tab: "⇥", kVK_Delete: "⌫",
         kVK_ForwardDelete: "⌦", kVK_Escape: "⎋", kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑",
@@ -14,7 +14,7 @@ enum ShortcutText {
         kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
     ]
 
-    /// Words for the keys that `specialKeyNames` writes as a symbol.
+    /// Words for the keys shown as symbols above.
     private static let spelledOutKeyNames: [Int: String] = [
         kVK_Return: "Return", kVK_ANSI_KeypadEnter: "Enter", kVK_Tab: "Tab", kVK_Delete: "Delete",
         kVK_ForwardDelete: "Forward Delete", kVK_Escape: "Esc", kVK_LeftArrow: "Left Arrow", kVK_RightArrow: "Right Arrow",
@@ -22,18 +22,18 @@ enum ShortcutText {
         kVK_PageDown: "Page Down",
     ]
 
-    /// Each modifier's Carbon bit with its symbol and word, in the order macOS menus show them.
+    /// Modifiers in macOS menu order.
     private static let modifiers: [(bit: Int, symbol: String, word: String)] = [
         (controlKey, "⌃", "Ctrl"), (optionKey, "⌥", "Option"), (shiftKey, "⇧", "Shift"), (cmdKey, "⌘", "Cmd"),
     ]
 
-    /// The modifier symbols followed by the key's name.
+    /// e.g. "⇧⌘Space".
     static func text(for shortcut: Shortcut) -> String {
         let symbols = pressedModifiers(in: shortcut).map(\.symbol).joined()
         return symbols + keyName(for: shortcut.keyCode, isSpelledOut: false)
     }
 
-    /// The modifier and key words joined with " + ", as in "Shift + Cmd + Space".
+    /// e.g. "Shift + Cmd + Space".
     static func spelledOutText(for shortcut: Shortcut) -> String {
         let words = pressedModifiers(in: shortcut).map(\.word)
         return (words + [keyName(for: shortcut.keyCode, isSpelledOut: true)]).joined(separator: " + ")
@@ -49,7 +49,7 @@ enum ShortcutText {
         return characterFromKeyboardLayout(for: keyCode)?.uppercased() ?? "Key \(keyCode)"
     }
 
-    /// The character the current keyboard layout types for `keyCode` with no modifiers, so "Z" on a German layout is right.
+    // What the current layout types for `keyCode`, so a German layout shows the right letter.
     private static func characterFromKeyboardLayout(for keyCode: UInt32) -> String? {
         guard
             let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
@@ -57,7 +57,9 @@ enum ShortcutText {
         else { return nil }
         let layoutData = Unmanaged<CFData>.fromOpaque(layoutPointer).takeUnretainedValue() as Data
         var deadKeyState: UInt32 = 0
-        var characters = [UniChar](repeating: 0, count: 4)
+        // One key can type a few UTF-16 units (a surrogate pair or combining marks).
+        let maximumCharacterCount = 4
+        var characters = [UniChar](repeating: 0, count: maximumCharacterCount)
         var length = 0
         let status = layoutData.withUnsafeBytes { bytes in
             UCKeyTranslate(

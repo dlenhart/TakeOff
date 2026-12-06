@@ -2,23 +2,21 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Captures the next key combination typed into the settings window while recording.
-///
-/// Keys arrive through the responder chain of TakeOff's own window, so no keyboard monitor or permission is needed.
+/// Captures the next key combination in the Settings window, through the normal responder chain (no permission).
 struct ShortcutRecorder: NSViewRepresentable {
-    /// Whether the next key combination is captured.
+    /// Whether to capture the next combination.
     let isRecording: Bool
-    /// Receives the key code and Carbon modifier bits of the captured combination.
+    /// Gets the key code and Carbon modifiers.
     let onRecord: (_ keyCode: UInt32, _ modifiers: UInt32) -> Void
-    /// Called when recording stops without a combination: Esc, or focus moved elsewhere.
+    /// Called on Esc or when focus moves away.
     let onCancel: () -> Void
 
-    /// Creates the invisible view that receives the keys.
+    /// Makes the invisible key-catching view.
     func makeNSView(context: Context) -> ShortcutRecorderView {
         ShortcutRecorderView()
     }
 
-    /// Passes the current state and callbacks to the view.
+    /// Passes state and callbacks on.
     func updateNSView(_ view: ShortcutRecorderView, context: Context) {
         view.onRecord = onRecord
         view.onCancel = onCancel
@@ -26,14 +24,14 @@ struct ShortcutRecorder: NSViewRepresentable {
     }
 }
 
-/// Becomes first responder while recording and turns the next key press into a key code and Carbon modifiers.
+/// Takes focus while recording and reports the next key press.
 final class ShortcutRecorderView: NSView {
-    /// Receives the key code and Carbon modifier bits of the captured combination.
+    /// Gets the key code and Carbon modifiers.
     var onRecord: ((_ keyCode: UInt32, _ modifiers: UInt32) -> Void)?
-    /// Called when recording stops without a combination.
+    /// Called when recording is cancelled.
     var onCancel: (() -> Void)?
 
-    /// Whether the next key press is captured; turning it on takes keyboard focus.
+    /// Turning it on takes focus.
     var isRecording = false {
         didSet {
             guard isRecording != oldValue else { return }
@@ -41,10 +39,10 @@ final class ShortcutRecorderView: NSView {
         }
     }
 
-    /// Only a recording view takes focus, so the window's normal keyboard navigation is untouched otherwise.
+    /// Only while recording, so normal keyboard navigation is unaffected.
     override var acceptsFirstResponder: Bool { isRecording }
 
-    /// The Carbon modifier bits for AppKit's modifier flags.
+    /// Converts AppKit modifier flags to Carbon bits.
     static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
         var modifiers = 0
         if flags.contains(.command) { modifiers |= cmdKey }
@@ -54,13 +52,13 @@ final class ShortcutRecorderView: NSView {
         return UInt32(modifiers)
     }
 
-    /// Takes focus when recording started before the view was in a window.
+    /// Takes focus if recording started before the view had a window.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateFocus()
     }
 
-    /// Captures a plain key press while recording.
+    /// Captures a plain key press.
     override func keyDown(with event: NSEvent) {
         guard isRecording else {
             super.keyDown(with: event)
@@ -69,14 +67,14 @@ final class ShortcutRecorderView: NSView {
         capture(event)
     }
 
-    /// Captures Command combinations, which AppKit offers as key equivalents before `keyDown`.
+    /// Captures Command combos, which arrive as key equivalents.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard isRecording, window?.firstResponder === self else { return super.performKeyEquivalent(with: event) }
         capture(event)
         return true
     }
 
-    /// Losing focus while recording, as by clicking elsewhere, cancels the recording.
+    /// Clicking elsewhere cancels recording.
     override func resignFirstResponder() -> Bool {
         if isRecording { onCancel?() }
         return super.resignFirstResponder()

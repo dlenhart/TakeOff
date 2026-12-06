@@ -1,23 +1,23 @@
-/// Carries out scroll events on the presenter and owns the waiting settle, which exists only while open.
+/// Feeds scroll events to the presenter and owns the pending snap.
 @MainActor
 final class ScrollInput {
     private let presenter: LauncherPresenter
     private let settleTimer: SettleTimer
     private var decision = ScrollPhaseDecision()
 
-    /// Creates an input for `presenter`.
+    /// Creates the input.
     init(presenter: LauncherPresenter, settleTimer: SettleTimer) {
         self.presenter = presenter
         self.settleTimer = settleTimer
     }
 
-    /// Handles one scroll event. The rest of a swipe can arrive after the panel hid, and must start no timer.
+    /// Handles one event. Ignored once the panel is closed, so a trailing swipe starts no timer.
     func handle(_ sample: ScrollSample) {
         guard presenter.isOpen else { return }
         for command in decision.commands(for: sample) { perform(command) }
     }
 
-    /// Forgets any gesture in progress and the waiting settle; call when the panel hides.
+    /// Forgets the gesture and the pending snap; call when the panel hides.
     func reset() {
         settleTimer.cancel()
         decision = ScrollPhaseDecision()

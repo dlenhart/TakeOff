@@ -1,7 +1,7 @@
 import AppKit
 import TakeOffCore
 
-/// The view of the launcher: shows what the presenter says and reports what the user does.
+/// The launcher's view: shows what the presenter says and reports what the user does.
 @MainActor
 final class LauncherPanel: NSObject {
     private let presenter: LauncherPresenter
@@ -10,16 +10,16 @@ final class LauncherPanel: NSObject {
     private let window: LauncherWindow
     private let scrollInput: ScrollInput
 
-    /// Called when the user clicks the gear; the owner of the Settings window decides what happens.
+    /// Called when the gear is clicked.
     var onOpenSettings: (() -> Void)?
 
-    /// Called when the user clicks the info button; the owner of the help window decides what happens.
+    /// Called when the info button is clicked.
     var onOpenHelp: (() -> Void)?
 
-    /// While true, losing key status does not dismiss the launcher; it stays open behind a window that took focus.
+    /// While true, losing focus doesn't dismiss the launcher (it stays behind Settings or Help).
     var isHeldOpen = false
 
-    /// Creates the panel, not yet visible. Icons are asked for only when they are drawn.
+    /// Creates the panel, hidden.
     init(presenter: LauncherPresenter, icons: IconCache, problems: ProblemReporter) {
         self.presenter = presenter
         self.problems = problems
@@ -33,45 +33,42 @@ final class LauncherPanel: NSObject {
 
     // MARK: Showing
 
-    /// Shows the panel on the screen holding the pointer, with an empty search field that takes typing at once.
+    /// Shows the panel on the pointer's screen, ready for typing.
     func show(_ content: LauncherContent) {
-        let screens = NSScreen.screens
-        guard let screenIndex = ScreenSelection.index(of: NSEvent.mouseLocation, inFrames: screens.map(\.frame)) else {
-            problems.report(.internalFault, message: "TakeOff found no display to appear on. Connect a display and try again.", isAlert: true)
+        guard let screenFrame = WindowPlacement.pointerScreenFrame() else {
+            problems.report(.internalFault, message: UserText.Launcher.noDisplay, isAlert: true)
             presenter.dismiss()
             return
         }
-        let screenFrame = screens[screenIndex].frame
-        let size = LauncherContentView.panelSize
-        window.setFrameOrigin(NSPoint(x: screenFrame.midX - size.width / 2, y: screenFrame.midY - size.height / 2))
+        window.setFrameOrigin(WindowPlacement.centeredOrigin(of: LauncherLayout.panelSize, in: screenFrame))
         launcherContentView.clearSearchText()
         launcherContentView.show(content, isAnimated: false)
         takeTypingAgain()
     }
 
-    /// Makes the panel key again with the cursor in the search field; reports a fault if the field refuses typing.
+    /// Puts focus back in the search field.
     func takeTypingAgain() {
         window.makeKeyAndOrderFront(nil)
         if window.makeFirstResponder(launcherContentView.searchField) { return }
-        problems.report(.internalFault, message: "TakeOff's search field could not take typing. Reopen TakeOff.", isAlert: true)
+        problems.report(.internalFault, message: UserText.Launcher.searchFieldRefusedTyping, isAlert: true)
     }
 
-    /// Shows new content in the open panel.
+    /// Updates the open panel.
     func update(_ content: LauncherContent, isAnimated: Bool) {
         launcherContentView.show(content, isAnimated: isAnimated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
-    /// Hides the panel at once, then lets go of everything that could draw or fire while hidden.
+    /// Hides at once and releases anything that could draw or fire while hidden.
     func hide() {
         window.orderOut(nil)
         scrollInput.reset()
         launcherContentView.carousel.clear()
-        // Ends editing, so unfinished input method text cannot reappear in the next summon.
+        // End editing so half-typed input method text doesn't come back next time.
         window.makeFirstResponder(nil)
         launcherContentView.clearSearchText()
     }
 
-    /// Replaces the picture of one icon, if it is drawn.
+    /// Refreshes one icon, if drawn.
     func redrawIcon(for identity: ApplicationIdentity) {
         launcherContentView.carousel.redrawIcon(for: identity)
     }
@@ -111,16 +108,16 @@ final class LauncherPanel: NSObject {
 }
 
 extension LauncherPanel: NSTextFieldDelegate {
-    /// Reads the editor rather than the field, whose value would end an input method's composition.
+    /// Reads the editor, not the field, since reading the field ends input method composition.
     func controlTextDidChange(_ notification: Notification) {
         guard let editor = launcherContentView.searchField.currentEditor() else { return }
         launcherContentView.showClearButton(isTextPresent: !editor.string.isEmpty)
-        // The commit of an input method's composition posts another change, which filters then.
+        // Wait for the composition to commit; that posts another change.
         guard (editor as? NSTextView)?.hasMarkedText() != true else { return }
         presenter.updateQuery(editor.string)
     }
 
-    /// Lets the launcher's keys through only after an input method that is composing has had its turn.
+    /// Handles launcher keys (Tab, arrows, Return, Esc).
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard let command = LauncherKeyCommand(selector) else { return false }
         perform(command)
@@ -129,7 +126,7 @@ extension LauncherPanel: NSTextFieldDelegate {
 }
 
 extension LauncherPanel: NSWindowDelegate {
-    /// Losing key status closes the launcher, whatever took it, unless it is held open.
+    /// Losing focus closes the launcher unless it's held open.
     func windowDidResignKey(_ notification: Notification) {
         guard !isHeldOpen else { return }
         presenter.dismiss()

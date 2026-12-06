@@ -1,10 +1,10 @@
 import AppKit
 
-/// Starts TakeOff once AppKit is ready to show windows, unless another copy already runs.
+/// Starts TakeOff once AppKit is ready, unless another copy is running.
 @MainActor
 final class ApplicationDelegate: NSObject, NSApplicationDelegate {
-    /// Held for the life of the process: it owns the lock that keeps a second copy out.
-    private let secondCopyGuard = SecondCopyGuard(dataFolder: CompositionRoot.dataFolder)
+    /// Holds the single-instance lock for the life of the process.
+    private let secondCopyGuard = SecondCopyGuard(dataFolder: AppConstants.dataFolder)
     private var compositionRoot: CompositionRoot?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -12,19 +12,14 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
         do {
             isAnotherCopyRunning = try secondCopyGuard.isAnotherCopyRunning()
         } catch {
-            quit(
-                heading: "TakeOff could not start",
-                message: "TakeOff could not create its lock file in ~/Library/Application Support/TakeOff (\(error.localizedDescription)). "
-                    + "It is needed so that two copies never overwrite the history. Check that folder's permissions, then open TakeOff again.")
+            quit(heading: UserText.Startup.couldNotStartHeading, message: UserText.Startup.lockFileFailed(error.localizedDescription))
             return
         }
         guard !isAnotherCopyRunning else {
-            quit(
-                heading: "TakeOff is already running",
-                message: "Use the TakeOff icon in the menu bar, or the shortcut. To restart TakeOff, choose Quit TakeOff from the TakeOff icon's menu first.")
+            quit(heading: UserText.Startup.alreadyRunningHeading, message: UserText.Startup.alreadyRunning)
             return
         }
-        // Made only after the check, so a second copy never touches the history.
+        // Created only after the check, so a second copy never touches the history.
         let compositionRoot = CompositionRoot()
         self.compositionRoot = compositionRoot
         compositionRoot.start()
@@ -36,10 +31,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// Not shown in the Dock, and no menu bar of its own. Held here because the application keeps its delegate weakly.
+// Kept here because NSApplication holds its delegate weakly.
 let applicationDelegate = ApplicationDelegate()
-// In TakeOff.app, LSUIElement already makes the policy .accessory, and setting the policy it already has returns false;
-// only under `swift run` (no Info.plist, so .regular) does the set call do anything. A false from a real change is fatal.
+// No Dock icon or menu bar. TakeOff.app is already accessory via LSUIElement, and re-setting the same policy returns
+// false, so only call the setter under `swift run`.
 let isAccessory = NSApplication.shared.activationPolicy() == .accessory || NSApplication.shared.setActivationPolicy(.accessory)
 guard isAccessory else { fatalError("macOS refused to run TakeOff as an accessory app") }
 NSApplication.shared.delegate = applicationDelegate

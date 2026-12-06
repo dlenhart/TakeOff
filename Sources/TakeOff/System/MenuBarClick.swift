@@ -1,32 +1,28 @@
 import Foundation
 
-/// Decides what one press on the menu bar item does, from facts captured when it happened.
-///
-/// Kept apart from `MenuBarItem` so the rules can be tested without a status item or real events.
+/// Decides what a menu bar click does. Separate from `MenuBarItem` so it can be tested.
 enum MenuBarClick {
-    /// What a press does once no alert is open (an open alert always comes first).
+    /// What a click does (when no alert is open).
     enum Action: Equatable {
-        /// Right-click or Control-click: close the launcher and show the menu.
+        /// Right- or Control-click: close the launcher, show the menu.
         case showMenu
-        /// The launcher was open when the button went down: it stays closed.
+        /// It was open at mouse-down: keep it closed.
         case dismissLauncher
-        /// The launcher was closed when the button went down: open it.
+        /// It was closed at mouse-down: open it.
         case summonLauncher
     }
 
-    /// Whether the launcher was open at the instant the mouse went down on the item.
+    /// Whether the launcher was open at mouse-down.
     struct MouseDownSnapshot: Equatable {
-        /// Whether the launcher was open before the press could change it.
+        /// Whether the launcher was open.
         let isLauncherOpen: Bool
-        /// The mouse-down event's timestamp, which identifies it to the action it triggers.
+        /// Matches the snapshot to the action it triggers.
         let eventTimestamp: TimeInterval
     }
 
-    /// Whether the launcher counts as open for this press.
-    ///
-    /// Pressing the item takes key status from the panel, which closes it before the action runs; only the state
-    /// captured at mouse-down tells "was open, so close" from "was closed, so open". The snapshot counts only for the
-    /// mouse-down that triggered the action. A press with no mouse-down, as from VoiceOver, uses the current state.
+    /// Whether the launcher counts as open for this click.
+    /// Clicking the item closes the panel before the action runs, so only the mouse-down snapshot can tell. Without a
+    /// matching mouse-down (e.g. VoiceOver), the current state is used.
     static func wasLauncherOpen(
         snapshot: MouseDownSnapshot?, actionEventTimestamp: TimeInterval?, isActionFromMouseDown: Bool, isLauncherOpenNow: Bool
     ) -> Bool {
@@ -34,7 +30,7 @@ enum MenuBarClick {
         return snapshot.isLauncherOpen
     }
 
-    /// The action for a press: a menu request wins, then the launcher's state at the press decides.
+    /// A menu request wins; otherwise toggle based on the earlier state.
     static func action(isMenuRequest: Bool, wasLauncherOpen: Bool) -> Action {
         if isMenuRequest { return .showMenu }
         return wasLauncherOpen ? .dismissLauncher : .summonLauncher

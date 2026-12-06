@@ -1,3 +1,53 @@
+# TakeOff: where we stopped (2026-12-06, end of session)
+
+**FIRST ON RESUME:** pick up the menu-window focus bug below (user: "pick this up tomorrow"). Then the roadmap:
+Task 9 (manual acceptance), then the final whole-project review.
+
+**Clean Code pass: COMPLETE, hand-tested by the user ("everything seems to work").** All five batches done (details
+in the section below and `docs/superpowers/reviews/2026-12-06-clean-code-review.md`). 513 tests pass, build clean,
+build/TakeOff.app rebuilt. Folder is a git repo now; the user commits (baseline commit `2f8fb2f`); everything from the
+pass is uncommitted (102 files; the Layout.swift rename is staged by `git mv`, nothing else is staged).
+
+**Open bug (pre-existing, user saw it before the refactor; NOT a regression, confirmed by diffing the show path):**
+choosing About / Settings / How to Use from the menu bar menu while another app (Brave) is frontmost SOMETIMES opens
+the window behind everything, so it looks like nothing opened. Launcher gear/ⓘ paths are fine.
+- Path: `MenuBarItem.showMenu` -> menu item action (`openAbout` / `openSettings` / `openHelp`) ->
+  `FocusReturningWindowController.show()` -> `NSApplication.shared.activate()` then `window.makeKeyAndOrderFront`.
+- Hypothesis (unproven): on macOS 14+ `activate()` is a cooperative request; from a status-item menu action, TakeOff is
+  not active and the action runs while the menu is still dismissing, so macOS sometimes refuses -> window ordered front
+  only within an inactive app -> behind Brave. Sporadic = timing.
+- Next step agreed in principle, NOT started (user said "not yet"): temporary logging in `show()` (frontmost app,
+  `NSApp.isActive` right after `activate()` and ~300 ms later, whether `didBecomeActiveNotification` fires); user
+  reproduces with Brave in front while running `log stream --predicate 'process == "TakeOff"' --style compact`.
+- Candidate fixes, pick from the evidence: (1) show the window after the menu has fully closed
+  (`DeferredWork.performLater`), (2) add `orderFrontRegardless()` so it is never hidden even if activation is refused.
+  Likely both. Remove the logging afterwards. Ask the user before coding (their rule: confirm the plan first).
+
+# TakeOff: where we stopped (2026-12-06, Clean Code pass in progress)
+
+**FIRST ON RESUME:** working through the Clean Code review `docs/superpowers/reviews/2026-12-06-clean-code-review.md`
+in five batches, the user reviewing after each: (1) comments, (2) constants + messages, (3) DRY, (4) long functions,
+(5) files, structs, is/has renames. User decisions: `Sources/TakeOff/Constants/` folder (AppConstants, Layout,
+Timing), one `UserText` file for every user-facing sentence (HelpText, AboutText, HistoryProblemMessage,
+ShortcutProblemMessage fold in), full scope, behaviour must stay identical (no regressions). Gate per batch: comment-
+stripped code diff where relevant, `swift build`, `swift test` (baseline 498 tests in 53 suites), app rebuild.
+- Batch 1 (comments) DONE and approved by the user.
+- Batch 2 (constants + UserText) DONE, awaiting review: `Sources/TakeOff/Constants/`; HelpText, AboutText,
+  HistoryProblemMessage, ShortcutProblemMessage, VersionLabel folded into UserText (files removed; recoverable from
+  git); LauncherLayout moved to Constants/Layout.swift. All user strings verified identical. 508 tests (10 new in
+  ConstantsTests.swift and LauncherLayoutTests). App rebuilt. Approved.
+- Batch 3 (DRY) DONE, awaiting review: FileStatus + POSIXError.fromCode, WorkspaceIconRenderer, WindowPlacement
+  .pointerScreenFrame (launcher now rounds its origin), button factory, presenter refresh helpers. Skipped by the
+  user's 3+ rule: UserDefaults decode, shortcut text pair, LauncherSession rebuild. 513 tests. App rebuilt. Approved.
+- Batch 4 (long functions) DONE, awaiting review: the 8 listed plus run/makeSnapshot (scan), setAsideInvalidFile,
+  SettingsView, HelpView and AppPickerSheet views. Only ApplicationFolderScan.readFacts is still >20 lines (22, one do/catch).
+  513 tests. App rebuilt. Approved.
+- Batch 5 (files, structs, renames) DONE, awaiting review: coordinator file split into HoldableLauncher,
+  HeldLauncher, LauncherCompanionWindow; handFocusBackAndAwaitDeactivation moved to FocusHandback; IconDecoder.swift,
+  SmallIconView.swift; CarouselPlacement, HoverPlate, QueuedIcon, LabeledLine replace tuples; renames
+  isShortcutIgnored, isHandingFocusBackOnClose, isLaunchingAtLogin/setLaunchingAtLogin. 513 tests. App rebuilt.
+  Clean Code pass complete once approved; then roadmap: Task 9, final review.
+
 # TakeOff: where we stopped (2026-12-06, docs written)
 
 **Git (2026-12-06):** the folder is now a git repo (moved in from the empty sibling `TakeOff` repo, one "Initial commit", no remote yet). `.gitignore` ignores `.build/`, `build/`, `.swiftpm/`, `.DS_Store` and `.superpowers/` (user: do not commit it). The user commits. Older notes below that say "No git" are out of date.

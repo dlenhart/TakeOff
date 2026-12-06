@@ -1,91 +1,23 @@
 import AppKit
 import TakeOffCore
 
-/// What an icon was drawn from; a different stamp means the bundle changed and the icon is out of date.
-struct IconStamp: Hashable, Sendable {
-    let bundleModificationDate: Date?
-    let infoPropertyListModificationDate: Date?
-}
-
-/// How icons are read from disk. Both steps run off the main actor, so they must not touch UI state.
-struct IconDecoder: Sendable {
-    /// Reads the stamp of the bundle at a path; throws when the bundle is not there.
-    var readStamp: @Sendable (String) throws -> IconStamp
-    /// Draws the icon of the bundle at a path.
-    var decode: @Sendable (String) throws -> CGImage
-
-    /// The real decoder: modification dates from disk, and the workspace icon drawn at 256 by 256 pixels.
-    static let system = IconDecoder(readStamp: readSystemStamp, decode: decodeSystemIcon)
-
-    /// Reads both dates through any links (`stat` follows them), so a link to an app is stamped by the app.
-    /// A missing bundle, or a link with nothing at its end, throws; only a missing Info.plist leaves its date out.
-    private static func readSystemStamp(path: String) throws -> IconStamp {
-        guard let bundleDate = try modificationDate(atPath: path) else { throw CocoaError(.fileReadNoSuchFile) }
-        return IconStamp(
-            bundleModificationDate: bundleDate,
-            infoPropertyListModificationDate: try modificationDate(atPath: path + "/Contents/Info.plist"))
-    }
-
-    /// The modification date of what is at `path`, nil when nothing is there; any other failure throws.
-    private static func modificationDate(atPath path: String) throws -> Date? {
-        var information = stat()
-        guard stat(path, &information) == 0 else {
-            let code = errno
-            if code == ENOENT || code == ENOTDIR { return nil }
-            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
-        }
-        let time = information.st_mtimespec
-        return Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_nsec) / 1_000_000_000)
-    }
-
-    private static func decodeSystemIcon(path: String) throws -> CGImage {
-        let length = IconCache.decodedPixelLength
-        guard
-            let bitmap = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: length, pixelsHigh: length, bitsPerSample: 8, samplesPerPixel: 4,
-                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32),
-            let graphicsContext = NSGraphicsContext(bitmapImageRep: bitmap)
-        else { throw IconDecodingError.contextUnavailable }
-
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = graphicsContext
-        NSWorkspace.shared.icon(forFile: path).draw(in: NSRect(x: 0, y: 0, width: length, height: length))
-        NSGraphicsContext.restoreGraphicsState()
-
-        guard let image = bitmap.cgImage else { throw IconDecodingError.imageUnavailable }
-        return image
-    }
-}
-
-/// Raised by the default decoder when the system gives no usable picture.
-enum IconDecodingError: Error, Equatable {
-    case imageUnavailable
-    case contextUnavailable
-}
-
-/// Holds decoded application icons, filled one at a time in the background.
+/// Decoded app icons, loaded one at a time in the background.
 ///
-/// Asking for an icon never decodes: a miss returns the generic icon and queues that identity ahead of
-/// everything else, even when the cache is full. While nothing is queued there is no task, so an idle cache
-/// costs nothing.
+/// Asking never decodes: a miss returns the generic icon and jumps the queue. An idle cache runs no task.
 ///
-/// Icons live in a dictionary rather than an `NSCache` on purpose: the limit is small and eviction must be
-/// deterministic (least recently requested first, only for an icon someone asked for), never at the
-/// system's discretion. `prepare` never evicts to make room. An identity is queued again on its own in only two
-/// cases, each at most once per cause: a re-check that found its stamp unchanged after the held icon was removed
-/// (it is loaded again with nothing held), and a load that failed while `prepare` named its app (retried once;
-/// a second failure is recorded, and only a later `prepare` can authorise another try).
+/// A dictionary, not `NSCache`, so eviction is predictable: least recently requested first, and only to make room
+/// for an icon someone asked for (`prepare` never evicts). A failed load named by `prepare` is retried once.
 @MainActor
 final class IconCache {
-    /// Edge length in pixels of a decoded icon, drawn for 2x displays.
+    /// Pixels per side, for Retina.
     nonisolated static let decodedPixelLength = 256
-    /// Edge length in points of the images handed out.
+    /// Points per side of the images handed out.
     nonisolated static let displayPointLength: CGFloat = 128
     nonisolated static let defaultByteLimit = 24 * 1024 * 1024
     private nonisolated static let bytesPerPixel = 4
     private nonisolated static let expectedIconByteCount = decodedPixelLength * decodedPixelLength * bytesPerPixel
 
-    /// What a background load found.
+    /// The result of a background load.
     private enum LoadOutcome: Sendable {
         case unchanged
         case decoded(CGImage, IconStamp)
@@ -95,7 +27,7 @@ final class IconCache {
         let image: NSImage
         let byteCount: Int
         let stamp: IconStamp
-        /// 0 until someone asks for the icon; higher means asked for more recently.
+        /// 0 until requested; higher is more recent.
         var lastRequestOrder: Int
     }
 
@@ -103,14 +35,11 @@ final class IconCache {
         let identity: ApplicationIdentity
         var isOnDemand: Bool
         var isDiscarded = false
-        /// Set when `prepare` named this identity while it loaded; a failure is then retried once, not recorded.
+        /// `prepare` named it mid-load, so a failure is retried once.
         var isNamedByPrepare = false
     }
 
-    /// Called on the main actor once for each new image that was stored.
-    ///
-    /// The owner redraws only the named icon, and shows far fewer icons than fit in the cache (the carousel
-    /// draws at most nine), so a notification is cheap and never means "redraw everything".
+    /// Called once per newly stored icon. Redraw just that one; it never means "redraw everything".
     var onIconReady: ((ApplicationIdentity) -> Void)?
 
     private let decoder: IconDecoder
@@ -125,10 +54,10 @@ final class IconCache {
     private var refusedIdentities: Set<ApplicationIdentity> = []
     private var drainTask: Task<Void, Never>?
 
-    /// Whether any decode is queued or running.
+    /// Whether a decode is queued or running.
     var isBusy: Bool { drainTask != nil }
 
-    /// Creates a cache that decodes with `decoder` and holds at most `byteLimit` bytes of decoded icons.
+    /// Holds at most `byteLimit` bytes of decoded icons.
     init(decoder: IconDecoder = .system, byteLimit: Int = IconCache.defaultByteLimit) {
         self.decoder = decoder
         self.byteLimit = byteLimit
@@ -137,12 +66,8 @@ final class IconCache {
         self.genericIcon = generic
     }
 
-    /// The decoded icon, or the generic one until decoding finishes; never blocks or decodes.
-    ///
-    /// Asking counts as a request: it protects a held icon from eviction, and a miss is queued ahead of
-    /// everything waiting. The owner redraws only the icon that `onIconReady` names, and shows far fewer
-    /// icons than the cache holds. An identity whose decode failed, or whose icon is larger than the whole limit,
-    /// stays generic until `prepare` is called again.
+    /// The icon, or the generic one until it's ready. Never blocks.
+    /// Asking protects the icon from eviction and queues a miss first. Failed icons stay generic until the next `prepare`.
     func icon(for identity: ApplicationIdentity) -> NSImage {
         requestCount += 1
         if var stored = icons[identity] {
@@ -152,7 +77,7 @@ final class IconCache {
         }
         guard !failedIdentities.contains(identity), !refusedIdentities.contains(identity) else { return genericIcon }
         if inFlight?.identity == identity {
-            // Already being loaded, perhaps for an app that was just unlisted: a request keeps its result.
+            // Already loading (maybe for an app just unlisted): keep the result since someone wants it.
             inFlight?.isDiscarded = false
             inFlight?.isOnDemand = true
         }
@@ -160,59 +85,69 @@ final class IconCache {
         return genericIcon
     }
 
-    /// Queues icons for `applications` in the given order, as many new ones as fit in the limit.
-    ///
-    /// Icons already held are queued too, to be checked against the bundle on disk. Icons of applications no
-    /// longer listed are dropped, and failed decodes are forgotten so they are tried again.
+    /// Queues icons for `applications` in order, as many new ones as fit. Held icons are re-checked against disk,
+    /// unlisted apps' icons are dropped, and past failures get another try.
     func prepare(_ applications: [InstalledApplication]) {
-        var identities: [ApplicationIdentity] = []
-        var wantedIdentities: Set<ApplicationIdentity> = []
-        for application in applications where wantedIdentities.insert(application.identity).inserted {
-            identities.append(application.identity)
-        }
+        let identities = Self.uniqueIdentities(of: applications)
+        let wantedIdentities = Set(identities)
+        forgetIcons(notIn: wantedIdentities)
+        updateInFlightLoad(wantedIdentities: wantedIdentities)
+        // Emptied first so the old prepared items don't count against the byte limit.
+        queue.replacePrepared(with: [])
+        queue.replacePrepared(with: identitiesThatFit(identities))
+        startDrainingIfNeeded()
+    }
 
+    /// Returns when decoding is done. For tests.
+    func waitUntilIdle() async {
+        await drainTask?.value
+    }
+
+    /// Whether the icon is held. For tests.
+    func holdsIcon(for identity: ApplicationIdentity) -> Bool { icons[identity] != nil }
+
+    // MARK: Queueing
+
+    private static func uniqueIdentities(of applications: [InstalledApplication]) -> [ApplicationIdentity] {
+        var seenIdentities: Set<ApplicationIdentity> = []
+        return applications.map(\.identity).filter { seenIdentities.insert($0).inserted }
+    }
+
+    /// Drops icons of apps no longer listed, and forgives past failures.
+    private func forgetIcons(notIn wantedIdentities: Set<ApplicationIdentity>) {
         for identity in Array(icons.keys) where !wantedIdentities.contains(identity) { removeIcon(for: identity) }
         failedIdentities.removeAll()
         refusedIdentities.removeAll()
-        // The result of an unlisted app already being decoded would only be thrown away later; naming it
-        // again (or having been asked for it) cancels that.
-        if let running = inFlight {
-            inFlight?.isDiscarded = !running.isOnDemand && !wantedIdentities.contains(running.identity)
-            // The failure sets are cleared above, so a load that is about to fail would otherwise be remembered
-            // as a failure that this prepare had just forgiven.
-            if wantedIdentities.contains(running.identity) { inFlight?.isNamedByPrepare = true }
-        }
+    }
 
-        queue.replacePrepared(with: [])
+    private func updateInFlightLoad(wantedIdentities: Set<ApplicationIdentity>) {
+        guard let running = inFlight else { return }
+        let isWanted = wantedIdentities.contains(running.identity)
+        // Discard the running load if its app is no longer listed and nobody asked for it.
+        inFlight?.isDiscarded = !running.isOnDemand && !isWanted
+        // Failures were just forgiven, so a failure now should retry rather than be recorded.
+        if isWanted { inFlight?.isNamedByPrepare = true }
+    }
+
+    /// The identities to queue, in order: held icons (to re-check) and as many new ones as fit in the byte limit.
+    private func identitiesThatFit(_ identities: [ApplicationIdentity]) -> [ApplicationIdentity] {
         var reservedByteCount = reservedByteCount()
         var isFull = false
-        var preparedIdentities: [ApplicationIdentity] = []
+        var fittingIdentities: [ApplicationIdentity] = []
         for identity in identities where identity != inFlight?.identity && !queue.containsOnDemand(identity) {
-            let isHeld = icons[identity] != nil
-            if !isHeld {
+            if icons[identity] == nil {
                 guard !isFull, reservedByteCount + Self.expectedIconByteCount <= byteLimit else {
                     isFull = true
                     continue
                 }
                 reservedByteCount += Self.expectedIconByteCount
             }
-            preparedIdentities.append(identity)
+            fittingIdentities.append(identity)
         }
-        queue.replacePrepared(with: preparedIdentities)
-        startDrainingIfNeeded()
+        return fittingIdentities
     }
 
-    /// Returns once nothing is queued or running; tests use it to know decoding has finished.
-    func waitUntilIdle() async {
-        await drainTask?.value
-    }
-
-    /// Whether a decoded icon is held for `identity`; tests use it to see evictions.
-    func holdsIcon(for identity: ApplicationIdentity) -> Bool { icons[identity] != nil }
-
-    // MARK: Queueing
-
-    /// Bytes held plus the expected size of every new icon queued or running; held icons are only re-checked.
+    /// Bytes held plus the expected size of new icons queued or loading.
     private func reservedByteCount() -> Int {
         var queuedIdentities = queue.identities
         if let running = inFlight { queuedIdentities.append(running.identity) }
@@ -223,7 +158,7 @@ final class IconCache {
     private func enqueueOnDemand(_ identity: ApplicationIdentity) {
         guard identity != inFlight?.identity, !queue.containsOnDemand(identity) else { return }
         queue.enqueueOnDemand(identity)
-        // The request wins: the last prepared item that has not started gives up its room.
+        // A request wins: drop prepared items from the back until it fits.
         while reservedByteCount() > byteLimit, queue.hasPreparedIdentities { queue.removeLastPrepared() }
         startDrainingIfNeeded()
     }
@@ -235,7 +170,7 @@ final class IconCache {
         }
     }
 
-    /// Loads queued identities one after another, then ends the task.
+    /// Loads the queue one by one, then ends.
     private func drain() async {
         while let next = queue.removeNext() {
             inFlight = InFlightDecode(identity: next.identity, isOnDemand: next.isOnDemand)
@@ -252,21 +187,28 @@ final class IconCache {
         do {
             outcome = try await Self.load(path: identity.path, heldStamp: icons[identity]?.stamp, using: decoder)
         } catch {
-            // Icons are decoration: the held or generic icon stays, and a later prepare is the retry.
-            guard inFlight?.isDiscarded != true else { return }
-            if let running = inFlight, running.isNamedByPrepare {
-                // Once only: the next load starts with the mark clear, so a second failure is recorded.
-                queue.requeue(identity, isOnDemand: running.isOnDemand)
-                return
-            }
-            failedIdentities.insert(identity)
+            handleLoadFailure(of: identity)
             return
         }
         guard inFlight?.isDiscarded != true else { return }
+        handle(outcome, for: identity)
+    }
+
+    /// Icons are decoration: keep what's shown; the next `prepare` retries.
+    private func handleLoadFailure(of identity: ApplicationIdentity) {
+        guard inFlight?.isDiscarded != true else { return }
+        if let running = inFlight, running.isNamedByPrepare {
+            // Once only: the retry starts unmarked, so a second failure is recorded.
+            queue.requeue(identity, isOnDemand: running.isOnDemand)
+            return
+        }
+        failedIdentities.insert(identity)
+    }
+
+    private func handle(_ outcome: LoadOutcome, for identity: ApplicationIdentity) {
         switch outcome {
         case .unchanged:
-            // The check ran against an icon that has been removed since (and the app was asked for again):
-            // nothing would be stored, so load it again, this time with nothing held.
+            // The held icon was evicted during the check, so load it again from scratch.
             if icons[identity] == nil { queue.requeue(identity, isOnDemand: inFlight?.isOnDemand ?? false) }
         case .decoded(let image, let stamp):
             store(image, stamp: stamp, for: identity, isOnDemand: inFlight?.isOnDemand ?? false)
@@ -281,7 +223,7 @@ final class IconCache {
         }
         let replacedByteCount = icons[identity]?.byteCount ?? 0
         if storedByteCount - replacedByteCount + byteCount > byteLimit {
-            // Only an icon somebody asked for may push others out.
+            // Only a requested icon may evict others.
             guard isOnDemand else { return }
             evictLeastRecentlyRequested(until: byteCount - replacedByteCount, fitsBesides: identity)
         }
@@ -311,11 +253,7 @@ final class IconCache {
         storedByteCount -= removed.byteCount
     }
 
-    /// Reads the stamp and, only when it changed, decodes; runs on the global executor, never the main actor.
-    ///
-    /// The global pool has one thread per core and does not grow; this holds one while it works. Production
-    /// cannot exceed that: the cache runs one load at a time (and `FolderApplicationCatalog` holds one more
-    /// for a scan), so two threads are the most TakeOff ever blocks.
+    /// Decodes only if the stamp changed. Off the main actor; one load at a time, so it ties up one pool thread.
     @concurrent
     private static func load(path: String, heldStamp: IconStamp?, using decoder: IconDecoder) async throws -> LoadOutcome {
         let stamp = try decoder.readStamp(path)

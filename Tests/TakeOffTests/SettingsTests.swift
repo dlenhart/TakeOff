@@ -85,18 +85,18 @@ struct SettingsTests {
 
     @Test func launchAtLoginIsOffByDefaultAndFollowsTheLoginItem() throws {
         let fixture = SettingsFixture()
-        #expect(!fixture.settings.launchesAtLogin)
-        try fixture.settings.setLaunchesAtLogin(true)
-        #expect(fixture.settings.launchesAtLogin)
-        try fixture.settings.setLaunchesAtLogin(false)
-        #expect(!fixture.settings.launchesAtLogin)
+        #expect(!fixture.settings.isLaunchingAtLogin)
+        try fixture.settings.setLaunchingAtLogin(true)
+        #expect(fixture.settings.isLaunchingAtLogin)
+        try fixture.settings.setLaunchingAtLogin(false)
+        #expect(!fixture.settings.isLaunchingAtLogin)
     }
 
     @Test func aRefusedLoginItemIsThrown() {
         let fixture = SettingsFixture()
         fixture.loginItem.registerError = TestFailure(message: "no bundle")
-        #expect(throws: TestFailure.self) { try fixture.settings.setLaunchesAtLogin(true) }
-        #expect(!fixture.settings.launchesAtLogin)
+        #expect(throws: TestFailure.self) { try fixture.settings.setLaunchingAtLogin(true) }
+        #expect(!fixture.settings.isLaunchingAtLogin)
     }
 
     // MARK: Chosen top apps
@@ -236,8 +236,8 @@ struct SettingsWindowModelTests {
         let fixture = SettingsFixture()
         fixture.loginItem.registerError = TestFailure(message: "Operation not permitted")
         let model = makeModel(fixture, isRunningFromAppBundle: false)
-        model.setLaunchesAtLogin(true)
-        #expect(!model.launchesAtLogin)
+        model.setLaunchingAtLogin(true)
+        #expect(!model.isLaunchingAtLogin)
         #expect(model.loginMessage?.contains("Operation not permitted") == true)
         #expect(model.loginMessage?.contains("not under swift run") == true)
     }
@@ -246,11 +246,11 @@ struct SettingsWindowModelTests {
         let fixture = SettingsFixture()
         fixture.loginItem.statusAfterRegistering = .requiresApproval
         let model = makeModel(fixture)
-        model.setLaunchesAtLogin(true)
+        model.setLaunchingAtLogin(true)
         #expect(model.loginMessage?.contains("Login Items") == true)
         fixture.loginItem.statusAfterRegistering = .enabled
-        model.setLaunchesAtLogin(true)
-        #expect(model.launchesAtLogin)
+        model.setLaunchingAtLogin(true)
+        #expect(model.isLaunchingAtLogin)
         #expect(model.loginMessage == nil)
     }
 

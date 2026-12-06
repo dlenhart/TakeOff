@@ -1,46 +1,46 @@
 import AppKit
 
-/// Builds the menu bar item's secondary menu: current problems, How to Use, About, Settings, Rescan, Quit.
+/// Builds the menu bar menu: problems, then the commands.
 @MainActor
 enum MenuBarMenu {
-    /// The commands the menu sends to its target.
+    /// The menu's actions.
     struct Commands {
-        /// Receives every command.
+        /// Target for every action.
         let target: AnyObject
-        /// Opens the How to Use TakeOff window.
+        /// How to Use TakeOff.
         let openHelp: Selector
-        /// Opens the About window.
+        /// About TakeOff.
         let openAbout: Selector
-        /// Opens the settings window.
+        /// Settings.
         let openSettings: Selector
-        /// Scans the application folders again.
+        /// Rescan Applications.
         let rescan: Selector
-        /// Quits TakeOff.
+        /// Quit.
         let quit: Selector
     }
 
-    /// Menu items do not wrap, so long messages are broken into lines of about this many characters.
+    /// Menu items don't wrap, so long messages are broken at about this many characters.
     static let maximumLineLength = 60
 
-    /// A menu listing `problemMessages` (if any) above the commands.
+    /// The menu, with any problems on top.
     static func make(problemMessages: [String], commands: Commands) -> NSMenu {
         let menu = NSMenu()
         if !problemMessages.isEmpty {
-            menu.addItem(.sectionHeader(title: "Problems"))
+            menu.addItem(.sectionHeader(title: UserText.MenuBar.problemsHeader))
             problemMessages.forEach { menu.addItem(problemItem($0)) }
             menu.addItem(.separator())
         }
-        menu.addItem(commandItem("How to Use TakeOff", action: commands.openHelp, target: commands.target))
-        menu.addItem(commandItem("About TakeOff", action: commands.openAbout, target: commands.target))
+        menu.addItem(commandItem(UserText.MenuBar.help, action: commands.openHelp, target: commands.target))
+        menu.addItem(commandItem(UserText.MenuBar.about, action: commands.openAbout, target: commands.target))
         menu.addItem(.separator())
-        menu.addItem(commandItem("Settings…", action: commands.openSettings, target: commands.target))
-        menu.addItem(commandItem("Rescan Applications", action: commands.rescan, target: commands.target))
+        menu.addItem(commandItem(UserText.MenuBar.settings, action: commands.openSettings, target: commands.target))
+        menu.addItem(commandItem(UserText.MenuBar.rescan, action: commands.rescan, target: commands.target))
         menu.addItem(.separator())
-        menu.addItem(commandItem("Quit TakeOff", action: commands.quit, target: commands.target))
+        menu.addItem(commandItem(UserText.MenuBar.quit, action: commands.quit, target: commands.target))
         return menu
     }
 
-    /// `message` with line breaks between words so no line is longer than `maximumLineLength`, unless one word is.
+    /// Breaks `message` between words so lines stay within `maximumLineLength`.
     static func wrapped(_ message: String, maximumLineLength: Int) -> String {
         var lines: [String] = []
         var currentLine = ""
@@ -60,7 +60,7 @@ enum MenuBarMenu {
         return lines.joined(separator: "\n")
     }
 
-    /// Without an action the item is shown disabled: it informs and does nothing when chosen.
+    // No action, so it shows as disabled text.
     private static func problemItem(_ message: String) -> NSMenuItem {
         let item = NSMenuItem()
         item.attributedTitle = NSAttributedString(string: wrapped(message, maximumLineLength: maximumLineLength))

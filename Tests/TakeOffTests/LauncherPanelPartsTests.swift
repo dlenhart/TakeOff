@@ -200,12 +200,12 @@ struct CarouselViewTests {
 
 struct VersionLabelTests {
     @Test func showsTheBundleVersion() {
-        #expect(VersionLabel.text(bundleVersion: "1.0.0") == "TakeOff Launcher v1.0.0")
+        #expect(UserText.Launcher.versionLabel(bundleVersion: "1.0.0") == "TakeOff Launcher v1.0.0")
     }
 
     @Test(arguments: [nil, ""])
     func showsDevWithoutAVersion(bundleVersion: String?) {
-        #expect(VersionLabel.text(bundleVersion: bundleVersion) == "TakeOff Launcher dev")
+        #expect(UserText.Launcher.versionLabel(bundleVersion: bundleVersion) == "TakeOff Launcher dev")
     }
 }
 

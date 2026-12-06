@@ -1,6 +1,6 @@
 import Foundation
 
-/// Filters applications by name prefix and owns the final ordering.
+/// Filters apps by name and decides their final order.
 public enum NameMatcher {
     private enum MatchQuality: Int, Comparable {
         case nameStart = 0
@@ -14,16 +14,14 @@ public enum NameMatcher {
         let foldedName: String
         let quality: MatchQuality
         let score: Double
-        /// Index in the picks, nil when not picked.
+        /// Position among the picks; nil when not picked.
         let priorityRank: Int?
     }
 
-    /// Returns apps whose name, read from some word start, begins with the query.
+    /// Apps with a word that starts with the query, ignoring case and accents. An empty query matches all.
     ///
-    /// Case and diacritics are ignored independently of locale. An empty query returns every app.
-    /// Order is match quality, picked before not, then among picks their position in `prioritizedIdentities`
-    /// (usage does not reorder picks), then higher score, folded name, name, and path, which is total.
-    /// Quality outranks priority so a picked app matching only a later word cannot beat a name-start match.
+    /// Order: name-start matches before later-word matches, then picks in pick order, then score, then name and path.
+    /// Match quality beats picks so a pick matching only a later word can't outrank a name-start match.
     public static func matches(
         query: String,
         in applications: [InstalledApplication],

@@ -2,25 +2,23 @@ import AppKit
 import SwiftUI
 import TakeOffCore
 
-/// The settings form's "Top apps" section: the switch, and when on, the picks and the button that opens the picker.
+/// The "Top apps" section: the switch and, when on, the picks and the picker button.
 struct TopAppsSection: View {
-    /// The state shown and the commands for the user's changes.
+    /// State and actions.
     let model: SettingsWindowModel
 
-    private static let iconSize: CGFloat = 24
-
-    /// The section's rows.
+    /// The rows.
     var body: some View {
-        Section("Top apps") {
+        Section(UserText.TopApps.section) {
             Toggle(
-                "User sets top used apps (max 10)",
+                UserText.TopApps.toggle,
                 isOn: Binding(get: { model.isUsingChosenTopApps }, set: { model.setUsingChosenTopApps($0) })
             )
             .foregroundStyle(.takeOffPrimaryText)
             .raisedRowBackground()
             if model.isUsingChosenTopApps {
-                LabeledContent("Choose up to ten apps") {
-                    Button("Select apps…") { model.showAppPicker() }
+                LabeledContent(UserText.TopApps.chooseLabel) {
+                    Button(UserText.TopApps.selectButton) { model.showAppPicker() }
                 }
                 .foregroundStyle(.takeOffPrimaryText)
                 .raisedRowBackground()
@@ -32,13 +30,13 @@ struct TopAppsSection: View {
     @ViewBuilder
     private var chosenAppsRow: some View {
         if model.chosenApplications.isEmpty {
-            Text("No apps chosen yet.")
+            Text(UserText.TopApps.noneChosen)
                 .font(.callout)
                 .foregroundStyle(.takeOffMutedText)
         } else {
-            HStack(spacing: 6) {
+            HStack(spacing: WindowLayout.topAppsIconSpacing) {
                 ForEach(model.chosenApplications, id: \.identity) { application in
-                    SmallIconView(icon: model.smallIcons.icon(for: application), size: Self.iconSize)
+                    SmallIconView(icon: model.smallIcons.icon(for: application), size: WindowLayout.topAppsIconSize)
                         .help(application.name)
                 }
                 Spacer()

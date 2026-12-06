@@ -1,12 +1,9 @@
 import Foundation
 import TakeOffCore
 
-/// Creates every part of TakeOff and connects them.
+/// Creates every part of TakeOff and wires them together.
 @MainActor
 final class CompositionRoot {
-    /// Where TakeOff keeps its history and its lock file: ~/Library/Application Support/TakeOff.
-    static let dataFolder = URL.applicationSupportDirectory.appending(path: "TakeOff", directoryHint: .isDirectory)
-
     private let applicationCatalog: any ApplicationCatalog
     private let problems: ProblemReporter
     private let service: LaunchService
@@ -16,27 +13,25 @@ final class CompositionRoot {
     private let startWatchingFolders: (@escaping @MainActor () -> Void) throws -> Void
     private var menuBarItem: MenuBarItem?
 
-    /// Keeps the application list current; what it finds reaches the other parts through this type.
+    /// Keeps the app list current.
     private(set) lazy var catalog = makeCatalog()
     /// Drives the panel.
     private(set) lazy var presenter = LauncherPresenter(
         service: service, catalog: catalog, problems: problems, outsideClicks: OutsideClickMonitor(problems: problems))
-    /// The user's preferences. Made on first use, which `start` makes in `connectPanel`, after the history and the scan.
+    /// The user's preferences; first used in `connectPanel`, after history and the scan start.
     private(set) lazy var settings = Settings(defaults: defaults, globalShortcut: globalShortcut, problems: problems)
-    /// The one Settings window, shared by the menu bar item and the panel's gear so it keeps its place between them.
+    /// Shared by the menu and the gear so there's only ever one.
     private lazy var settingsWindow = SettingsWindow(settings: settings, catalog: catalog, problems: problems)
-    /// The one help window, shared by the menu bar item and the panel's info button.
+    /// Shared by the menu and the info button.
     private lazy var helpWindow = HelpWindow(settings: settings, problems: problems)
     private lazy var panel = LauncherPanel(presenter: presenter, icons: icons, problems: problems)
-    /// Keeps the launcher open behind Settings and Help when they are opened from the launcher's buttons.
+    /// Keeps the launcher open behind Settings and Help opened from its buttons.
     private lazy var companionCoordinator = LauncherCompanionCoordinator(
         launcher: HeldLauncher(panel: panel, presenter: presenter),
         windows: [settingsWindow, helpWindow],
-        handFocusBack: LauncherCompanionCoordinator.handFocusBackAndAwaitDeactivation)
+        handFocusBack: FocusHandback.handFocusBackAndAwaitDeactivation)
 
-    /// Creates the parts over the given outside world.
-    ///
-    /// `startWatchingFolders` starts reporting changes in the application folders to its argument, and throws when it cannot.
+    /// Builds TakeOff over injected system parts. `startWatchingFolders` reports folder changes to its argument.
     init(
         applicationCatalog: any ApplicationCatalog,
         launcher: any ApplicationLauncher,
@@ -57,7 +52,7 @@ final class CompositionRoot {
         service = LaunchService(launcher: launcher, repository: repository, dateProvider: dateProvider)
     }
 
-    /// Creates the parts over the real Mac.
+    /// Builds TakeOff over the real system.
     convenience init() {
         let hotKeys = CarbonHotKeys()
         let globalShortcut = GlobalShortcut(register: { try hotKeys.register($0) }, unregister: { hotKeys.unregister($0) })
@@ -66,7 +61,7 @@ final class CompositionRoot {
         self.init(
             applicationCatalog: FolderApplicationCatalog.standard,
             launcher: WorkspaceApplicationLauncher(),
-            repository: JsonLaunchHistoryRepository(directory: Self.dataFolder),
+            repository: JsonLaunchHistoryRepository(directory: AppConstants.dataFolder),
             dateProvider: SystemDateProvider(),
             icons: IconCache(),
             problems: ProblemReporter(presentAlert: ModalAlert.present, bringOpenAlertForward: ModalAlert.bringOpenAlertForward),
@@ -75,9 +70,7 @@ final class CompositionRoot {
             startWatchingFolders: { try folderChanges.start(onChange: $0) })
     }
 
-    /// Starts TakeOff quietly in the menu bar: history, catalog scan, shortcut, then the menu bar item.
-    ///
-    /// The launcher is not summoned; the shortcut or the menu bar item opens it.
+    /// Starts quietly in the menu bar: history, scan, shortcut, then the menu bar item.
     func start() {
         loadHistory()
         watchApplicationFolders()
@@ -89,40 +82,35 @@ final class CompositionRoot {
             catalog: catalog, problems: problems)
     }
 
-    /// Loads the history and tells the user when it cannot be used; must come before any launch.
+    /// Loads history before any launch, reporting problems.
     func loadHistory() {
         do {
             try service.loadHistory()
         } catch {
-            problems.report(.history, message: HistoryProblemMessage.text(for: error), isAlert: true)
+            problems.report(.history, message: UserText.History.problem(for: error), isAlert: true)
         }
     }
 
-    /// Rescans whenever the application folders change. A failure leaves a menu bar warning, not an alert:
-    /// TakeOff still works, and Rescan in the menu picks up what changed.
+    /// Rescans when the app folders change. A failure only warns in the menu bar, since Rescan still works.
     func watchApplicationFolders() {
         do {
             try startWatchingFolders { [weak self] in self?.catalog.rescan() }
         } catch {
-            problems.report(
-                .folderNotifications,
-                message: "TakeOff cannot watch the application folders (\(error)), so apps installed or removed from now on "
-                    + "appear only after Rescan Applications in this menu. Reopen TakeOff to try again.",
-                isAlert: false)
+            problems.report(.folderNotifications, message: UserText.Catalog.folderWatchFailed(error), isAlert: false)
         }
     }
 
-    /// Routes shortcut presses, then registers the shortcut; a refusal is reported by `Settings`.
+    /// Routes shortcut presses, then registers the shortcut.
     func activateShortcut() {
         globalShortcut.onPressed = { [weak self] in self?.shortcutWasPressed() }
         settings.activateShortcut()
     }
 
-    /// One press of the shortcut: an open alert is brought forward first, a recording Settings window ignores it, and otherwise the launcher toggles.
+    /// A shortcut press: surfaces an open alert, is ignored while recording, otherwise toggles the launcher.
     func shortcutWasPressed() {
         if problems.bringOpenAlertForward() { return }
-        // While Settings records a shortcut the press is its input, not a request to toggle the launcher.
-        if companionCoordinator.shouldIgnoreShortcut { return }
+        // While recording, the press is the new shortcut.
+        if companionCoordinator.isShortcutIgnored { return }
         presenter.toggle()
     }
 
@@ -135,7 +123,7 @@ final class CompositionRoot {
     }
 
     private func catalogDidLoad(_ snapshot: CatalogSnapshot) {
-        // Scores come after reconciling, so a moved app keeps its place in the order icons are loaded.
+        // Score after reconciling so moved apps keep their place.
         service.reconcile(with: snapshot)
         let scores = service.scores(for: snapshot.applications)
         let prioritizedIdentities = settings.prioritizedIdentities(in: snapshot.applications)
@@ -150,7 +138,7 @@ final class CompositionRoot {
         let helpWindow = helpWindow
         panel.onOpenSettings = { [weak companionCoordinator] in companionCoordinator?.openFromLauncher(settingsWindow) }
         panel.onOpenHelp = { [weak companionCoordinator] in companionCoordinator?.openFromLauncher(helpWindow) }
-        // Read only when called, which is after `start` has made the settings.
+        // Evaluated lazily, after `start` has made the settings.
         presenter.prioritizedIdentities = { [weak self] in self?.settings.prioritizedIdentities(in: $0) ?? [] }
         settings.onTopAppsChange = { [weak self] in self?.presenter.rankingDidChange() }
         presenter.onShow = { [weak panel] in panel?.show($0) }

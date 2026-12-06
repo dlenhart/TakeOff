@@ -1,28 +1,23 @@
 import AppKit
 
-/// Shows messages the user must see, one at a time.
+/// Alerts the user must see, one at a time.
 @MainActor
 enum ModalAlert {
-    /// Shows `message` once the current work has returned.
-    ///
-    /// Reports come from main-actor tasks, and an alert running inside one would hold up every other task until
-    /// it is closed. Deferred work runs outside any task, and waits while an earlier alert is open.
+    /// Shows `message` after the current work. Running it inside a task would block other tasks until it closed.
     static func present(_ message: String) {
         DeferredWork.performLater { show(message) }
     }
 
-    /// Activates TakeOff and brings the open alert to the front; returns false when no alert is open.
+    /// Brings an open alert to the front; false if none.
     static func bringOpenAlertForward() -> Bool {
-        // Alerts are TakeOff's only modal windows, so a modal window is always one of them.
+        // Alerts are TakeOff's only modal windows.
         guard let alertWindow = NSApplication.shared.modalWindow else { return false }
         NSApplication.shared.activate()
         alertWindow.makeKeyAndOrderFront(nil)
         return true
     }
 
-    /// Shows `heading` and `message` at once and returns when the user closes the alert, for a TakeOff about to quit.
-    ///
-    /// Focus is not handed back: once TakeOff has quit, macOS activates the next application itself.
+    /// Shows an alert right away and waits, for when TakeOff is about to quit (macOS restores focus after).
     static func showBeforeQuitting(heading: String, message: String) {
         let alert = makeAlert(heading: heading, message: message)
         NSApplication.shared.activate()
@@ -30,8 +25,8 @@ enum ModalAlert {
     }
 
     private static func show(_ message: String) {
-        let alert = makeAlert(heading: "TakeOff", message: message)
-        // TakeOff is an accessory app, so the alert's activation takes focus from whatever the user was using.
+        let alert = makeAlert(heading: UserText.Alerts.heading, message: message)
+        // The alert takes focus, so give it back afterwards.
         let previousApplication = NSWorkspace.shared.frontmostApplication
         NSApplication.shared.activate()
         alert.runModal()

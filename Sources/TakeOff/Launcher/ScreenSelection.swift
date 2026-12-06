@@ -1,11 +1,9 @@
 import Foundation
 
-/// Chooses the screen that holds the pointer.
+/// Picks the screen under the pointer.
 enum ScreenSelection {
-    /// The index of the frame holding `point`, or of the nearest one; nil only when there are no frames.
-    ///
-    /// With the origin at the bottom, the pointer's row is the top edge of its pixel: the top row of a screen
-    /// reads as `maxY`, and `minY` already belongs to the screen below.
+    /// The frame holding `point`, or the nearest; nil only with no frames.
+    /// The pointer on a screen's top row reads as `maxY`, so that edge is included and `minY` isn't.
     static func index(of point: CGPoint, inFrames frames: [CGRect]) -> Int? {
         let containing = frames.firstIndex { frame in
             point.x >= frame.minX && point.x < frame.maxX && point.y > frame.minY && point.y <= frame.maxY

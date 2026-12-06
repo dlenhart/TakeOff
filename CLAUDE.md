@@ -33,16 +33,35 @@ Ports and Adapters in two modules (ADR 0001):
   slot order (`SlotArrangement`), motion (`CarouselMotion`), one summon's state (`LauncherSession`), opening and
   recording (`LaunchService`), user picks (`ChosenTopApps`), and the four ports in `Ports.swift`.
 - `Sources/TakeOff`: the AppKit app.
-  - `Applications/`: folder scan, catalog monitor, folder change notifications, `IconCache`, workspace launcher.
+  - `Applications/`: folder scan, catalog monitor, folder change notifications, `IconCache`, workspace launcher,
+    `WorkspaceIconRenderer` (the one place icons are drawn into bitmaps, for both icon stores).
   - `History/`: `JsonLaunchHistoryRepository` (the only writer of `launch-history.json`).
   - `Launcher/`: the panel, carousel view, presenter (MVP), scroll input, outside-click monitor.
   - `System/`: shortcut, menu bar item and menu, Settings, About, Help, problem reporting, focus handling,
-    `LauncherCompanionCoordinator`, `SmallIconStore`.
+    `LauncherCompanionCoordinator`, `SmallIconStore`, `FileStatus` (`stat` that tells "not there" from errors;
+    use it and `POSIXError.fromCode` instead of raw `errno` handling), `WindowPlacement` (pointer screen, centring).
+  - `Constants/`: `AppConstants` (names, data folder and file names, Info.plist keys, bundle layout, app folders,
+    SF Symbols), `Layout` (`LauncherLayout`, `WindowLayout`, `MenuBarIconLayout`), `Timing` (durations), and
+    `UserText` (every sentence and label the user sees, nested by feature).
   - `CompositionRoot.swift`: wires everything; no singletons.
 - Design docs: `docs/architecture/overview.md` and `docs/architecture/decisions/` (ADRs). Per-feature specs and
   plans: `docs/superpowers/specs/`, `docs/superpowers/plans/`. Ledgers with rulings (R-numbers), user decisions
   (D-numbers) and deferred minor findings: `.superpowers/sdd/<date>-<feature>/progress.md`.
 - Where work stopped and what is next: `docs/superpowers/PROGRESS.md` (read its top section first).
+
+## Conventions
+
+- One type per file (small private helpers may stay with the type they serve). Return named structs, not tuples.
+- Functions stay short and at one level of abstraction; split anything that grows past about 20 lines.
+
+## Constants and text
+
+- No magic numbers or strings in code. Shared values go in `Sources/TakeOff/Constants/`; a value only one type uses
+  may stay a named `private static let` beside it. Algorithm constants with a citation (the date maths in
+  `HistoryDateText`) stay where they are. The core module keeps its own named constants (it can't see the app's).
+- Every user-visible sentence goes in `UserText`. Keep wording changes deliberate: tests pin several messages.
+- `AppConstants.Files` names are part of users' data on disk (`ConstantsTests` pins them); never rename them
+  without a migration.
 
 ## Rules the code does not make obvious
 
@@ -53,11 +72,11 @@ Ports and Adapters in two modules (ADR 0001):
   the first click into Settings). `OutsideClickMonitor.isClickOnOwnWindow` filters those out; keep both the
   mouse-down monitor and loss of key status as dismiss signals.
 - Giving the launcher typing back after a companion window closes must wait for TakeOff's **own deactivation**
-  (`LauncherCompanionCoordinator.handFocusBackAndAwaitDeactivation`), not for the other app's activation: the
+  (`FocusHandback.handFocusBackAndAwaitDeactivation`), not for the other app's activation: the
   deactivation arrives about 10 ms later and would steal key status from the launcher.
 - Companion windows opened over the launcher (Settings, Help) go through `LauncherCompanionCoordinator` (Mediator).
   The launcher stays held open until every companion opened from it closes; windows opened from the menu bar float
-  above a held launcher without joining the hold. A new companion window must join this coordinator.
+  above a held launcher without joining the hold. A new companion window must conform to `LauncherCompanionWindow` and join this coordinator.
 - Menu bar click toggling: panel visibility is captured at mouse-down and matched by event timestamp, so the click
   that dismisses the panel does not re-summon it (`MenuBarClick`).
 - When choosing the pointer's screen, include the screen's top pixel row (`NSMouseInRect` can miss it).

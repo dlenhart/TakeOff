@@ -1,38 +1,35 @@
 import AppKit
 import TakeOffCore
 
-/// The face of the panel: the carousel, the selected name beneath it, and the search pill below that.
+/// The panel's content: carousel, selected name, search pill, and the bottom-row buttons.
 @MainActor
 final class LauncherContentView: NSView {
-    /// The size of the panel in points.
-    static let panelSize = LauncherLayout.panelSize
-
-    /// Draws the icons and reports clicks on them.
+    /// The icons.
     let carousel: CarouselView
-    /// Where the user types.
+    /// The search field.
     let searchField = NSTextField(string: "")
-    /// Called when the button that clears the search text is clicked.
+    /// Called when the clear button is clicked.
     var onClearButton: (() -> Void)?
-    /// Called when the gear button in the bottom-left corner is clicked.
+    /// Called when the gear is clicked.
     var onSettingsButton: (() -> Void)?
-    /// The gear that opens Settings; internal so tests can click it.
+    /// The Settings gear; internal so tests can click it.
     let settingsButton = NSButton()
-    /// Called when the info button, right of the gear, is clicked.
+    /// Called when the info button is clicked.
     var onInfoButton: (() -> Void)?
-    /// The info button that opens the help window; internal so tests can click it.
+    /// The help button; internal so tests can click it.
     let infoButton = NSButton()
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let folderLabel = NSTextField(labelWithString: "")
     private let clearButton = NSButton()
-    private let versionLabel = MouseTransparentLabel(labelWithString: VersionLabel.textForRunningApp)
+    private let versionLabel = MouseTransparentLabel(labelWithString: UserText.Launcher.versionLabelForRunningApp)
     private var shownLabel: SelectionLabel?
 
-    /// Creates the face with its icons taken from `icons`.
+    /// Creates the view.
     init(icons: IconCache) {
-        let frame = NSRect(origin: .zero, size: Self.panelSize)
+        let frame = NSRect(origin: .zero, size: LauncherLayout.panelSize)
         carousel = CarouselView(
-            frame: frame, iconCenter: CGPoint(x: Self.panelSize.width / 2, y: Self.panelSize.height - LauncherLayout.iconCenterFromTop), icons: icons)
+            frame: frame, iconCenter: CGPoint(x: LauncherLayout.panelSize.width / 2, y: LauncherLayout.panelSize.height - LauncherLayout.iconCenterFromTop), icons: icons)
         super.init(frame: frame)
         configureBackground()
         addSubview(carousel)
@@ -50,10 +47,10 @@ final class LauncherContentView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("LauncherContentView is created in code") }
 
-    /// Measured from the top, as the prototype is.
+    /// Top-left origin, matching `LauncherLayout`.
     override var isFlipped: Bool { true }
 
-    /// Shows `content`; a carousel moves over 150 ms when `isAnimated`.
+    /// Shows `content`.
     func show(_ content: LauncherContent, isAnimated: Bool) {
         showLabel(SelectionLabel(content))
         guard case .carousel(let session) = content else {
@@ -63,13 +60,13 @@ final class LauncherContentView: NSView {
         carousel.show(session, isAnimated: isAnimated)
     }
 
-    /// Empties the search field without a change notification, and hides the button that clears it.
+    /// Empties the field without a change notification, and hides the clear button.
     func clearSearchText() {
         searchField.stringValue = ""
         showClearButton(isTextPresent: false)
     }
 
-    /// Shows the clear button only while the field has text.
+    /// Shows the clear button only while there's text.
     func showClearButton(isTextPresent: Bool) {
         clearButton.isHidden = !isTextPresent
     }
@@ -78,7 +75,7 @@ final class LauncherContentView: NSView {
         onClearButton?()
     }
 
-    /// Skips unchanged words, so scrolling within one item lays out no text.
+    // Skips unchanged text so scrolling within one item doesn't relayout.
     private func showLabel(_ label: SelectionLabel) {
         guard label != shownLabel else { return }
         shownLabel = label
@@ -105,12 +102,24 @@ final class LauncherContentView: NSView {
     }
 
     private func addSearchPill() {
+        let pill = Self.makeSearchPill()
+        configureSearchField()
+        pill.addSubview(searchField)
+        configureClearButton()
+        pill.addSubview(clearButton)
+        addSubview(pill)
+    }
+
+    private static func makeSearchPill() -> NSView {
         let pill = NSView(frame: LauncherLayout.searchPillFrame)
         pill.wantsLayer = true
         pill.layer?.backgroundColor = TakeOffColors.raisedSurface.cgColor
-        pill.layer?.cornerRadius = 22
+        pill.layer?.cornerRadius = LauncherLayout.searchPillCornerRadius
+        return pill
+    }
 
-        searchField.font = .systemFont(ofSize: 15)
+    private func configureSearchField() {
+        searchField.font = .systemFont(ofSize: LauncherLayout.searchFontSize)
         searchField.textColor = TakeOffColors.primaryText
         searchField.alignment = .center
         searchField.isBordered = false
@@ -118,69 +127,55 @@ final class LauncherContentView: NSView {
         searchField.focusRingType = .none
         searchField.usesSingleLineMode = true
         searchField.cell?.isScrollable = true
-        // A suggestion must not take Tab or Return, which move and open.
+        // Completion would steal Tab and Return.
         searchField.isAutomaticTextCompletionEnabled = false
         searchField.placeholderAttributedString = Self.placeholder
         let height = searchField.intrinsicContentSize.height
-        // Equal margins keep the text centered in the pill while leaving the button's end of it free.
-        searchField.frame = NSRect(x: 40, y: (44 - height) / 2, width: 220, height: height)
-        pill.addSubview(searchField)
-        configureClearButton()
-        pill.addSubview(clearButton)
-        addSubview(pill)
+        // Equal margins keep the text centred while leaving room for the clear button.
+        let pillSize = LauncherLayout.searchPillFrame.size
+        let inset = LauncherLayout.searchFieldHorizontalInset
+        searchField.frame = NSRect(x: inset, y: (pillSize.height - height) / 2, width: pillSize.width - 2 * inset, height: height)
     }
 
-    /// Added after the carousel and the pill so the gear and info buttons are on top of them for hit-testing.
+    // Added last so the buttons sit on top for hit-testing.
     private func addSettingsButton() {
-        configureSettingsButton()
+        configureBottomRowButton(
+            settingsButton, symbol: AppConstants.Symbols.settings, label: UserText.Launcher.settingsButton,
+            action: #selector(settingsButtonClicked), frame: LauncherLayout.settingsButtonFrame)
         addSubview(settingsButton)
-        configureInfoButton()
+        configureBottomRowButton(
+            infoButton, symbol: AppConstants.Symbols.help, label: UserText.Launcher.helpButton,
+            action: #selector(infoButtonClicked), frame: LauncherLayout.infoButtonFrame)
         addSubview(infoButton)
     }
 
     private func configureClearButton() {
-        clearButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Clear search")
-        clearButton.imagePosition = .imageOnly
-        clearButton.isBordered = false
+        clearButton.image = NSImage(systemSymbolName: AppConstants.Symbols.clearSearch, accessibilityDescription: UserText.Launcher.clearSearch)
         clearButton.contentTintColor = .secondaryLabelColor
-        // Clicking must leave the typing cursor in the field.
-        clearButton.refusesFirstResponder = true
-        clearButton.target = self
-        clearButton.action = #selector(clearButtonClicked)
-        clearButton.frame = NSRect(x: 268, y: 12, width: 20, height: 20)
+        configureIconButton(clearButton, action: #selector(clearButtonClicked), frame: LauncherLayout.clearButtonFrame)
         clearButton.isHidden = true
     }
 
-    private func configureSettingsButton() {
-        let symbol = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
-        settingsButton.image = symbol?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
-        settingsButton.imagePosition = .imageOnly
-        settingsButton.isBordered = false
-        settingsButton.contentTintColor = TakeOffColors.mutedText
-        settingsButton.toolTip = "Settings"
-        // Clicking must leave the typing cursor in the search field.
-        settingsButton.refusesFirstResponder = true
-        settingsButton.target = self
-        settingsButton.action = #selector(settingsButtonClicked)
-        settingsButton.frame = LauncherLayout.settingsButtonFrame
+    private func configureBottomRowButton(_ button: NSButton, symbol: String, label: String, action: Selector, frame: NSRect) {
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        button.image = image?.withSymbolConfiguration(.init(pointSize: LauncherLayout.bottomRowSymbolPointSize, weight: .regular))
+        button.contentTintColor = TakeOffColors.mutedText
+        button.toolTip = label
+        configureIconButton(button, action: action, frame: frame)
+    }
+
+    /// A borderless image button that leaves the cursor in the search field.
+    private func configureIconButton(_ button: NSButton, action: Selector, frame: NSRect) {
+        button.imagePosition = .imageOnly
+        button.isBordered = false
+        button.refusesFirstResponder = true
+        button.target = self
+        button.action = action
+        button.frame = frame
     }
 
     @objc private func settingsButtonClicked() {
         onSettingsButton?()
-    }
-
-    private func configureInfoButton() {
-        let symbol = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "How to use TakeOff")
-        infoButton.image = symbol?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
-        infoButton.imagePosition = .imageOnly
-        infoButton.isBordered = false
-        infoButton.contentTintColor = TakeOffColors.mutedText
-        infoButton.toolTip = "How to use TakeOff"
-        // Clicking must leave the typing cursor in the search field.
-        infoButton.refusesFirstResponder = true
-        infoButton.target = self
-        infoButton.action = #selector(infoButtonClicked)
-        infoButton.frame = LauncherLayout.infoButtonFrame
     }
 
     @objc private func infoButtonClicked() {
@@ -188,25 +183,25 @@ final class LauncherContentView: NSView {
     }
 
     private func addVersionLabel() {
-        versionLabel.font = .systemFont(ofSize: 11)
+        versionLabel.font = .systemFont(ofSize: LauncherLayout.versionFontSize)
         versionLabel.textColor = .secondaryLabelColor
         versionLabel.sizeToFit()
         let size = versionLabel.frame.size
-        versionLabel.frame.origin = NSPoint(x: Self.panelSize.width - LauncherLayout.cornerInset - size.width,
-            y: Self.panelSize.height - LauncherLayout.cornerInset - size.height)
+        versionLabel.frame.origin = NSPoint(x: LauncherLayout.panelSize.width - LauncherLayout.cornerInset - size.width,
+            y: LauncherLayout.panelSize.height - LauncherLayout.cornerInset - size.height)
         addSubview(versionLabel)
     }
 
     private static var placeholder: NSAttributedString {
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
-        return NSAttributedString(string: "Type to filter", attributes: [
-            .font: NSFont.systemFont(ofSize: 15), .foregroundColor: TakeOffColors.mutedText, .paragraphStyle: paragraphStyle,
+        return NSAttributedString(string: UserText.Launcher.searchPlaceholder, attributes: [
+            .font: NSFont.systemFont(ofSize: LauncherLayout.searchFontSize), .foregroundColor: TakeOffColors.mutedText, .paragraphStyle: paragraphStyle,
         ])
     }
 }
 
-/// A label that lets every mouse event through to what is beneath it.
+/// A label that lets clicks through.
 private final class MouseTransparentLabel: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

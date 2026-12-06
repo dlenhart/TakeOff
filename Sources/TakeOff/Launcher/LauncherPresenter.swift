@@ -1,24 +1,23 @@
 import TakeOffCore
 
-/// Translates view events into changes of one summon's session, and session changes into view updates.
+/// Turns view events into session changes, and session changes into view updates.
 @MainActor
 final class LauncherPresenter {
-    /// Called with what to show when the panel must appear.
+    /// Show the panel with this content.
     var onShow: ((LauncherContent) -> Void)?
-    /// Called with what to show when the open panel must change.
+    /// Update the open panel.
     var onUpdate: ((LauncherContent, _ isAnimated: Bool) -> Void)?
-    /// Called when the panel must disappear at once.
+    /// Hide the panel now.
     var onHide: (() -> Void)?
-    /// Called when the typed text is cleared by the presenter, so the search field can empty itself.
+    /// Empty the search field.
     var onQueryCleared: (() -> Void)?
-    /// Called after `dismiss()` when the dismissal came from a click outside the launcher, so an owner holding
-    /// something open beside the launcher can close it too.
+    /// Called after a click outside dismissed the launcher, so windows held with it can close too.
     var onOutsideClickDismissal: (() -> Void)?
 
-    /// Tells which of the installed applications the user ranks first; read whenever a session is built.
+    /// The user's top apps among those installed; read whenever a session is built.
     var prioritizedIdentities: ([InstalledApplication]) -> [ApplicationIdentity] = { _ in [] }
 
-    /// Whether a summon is in progress.
+    /// Whether the launcher is open.
     private(set) var isOpen = false
 
     private let service: LaunchService
@@ -26,14 +25,14 @@ final class LauncherPresenter {
     private let problems: ProblemReporter
     private let outsideClicks: OutsideClickMonitor
 
-    /// Nil when closed and while there is no application list to choose from.
+    /// Nil when closed or while there's no app list.
     private var session: LauncherSession?
-    /// Kept apart from the session because text can be typed before there is one.
+    /// Kept separately because typing can start before the list is ready.
     private var typedText = ""
     private var hasUnsavedHistory = false
     private var latestLaunch: Task<Void, Never>?
 
-    /// Creates a closed presenter.
+    /// Starts closed.
     init(service: LaunchService, catalog: CatalogMonitor, problems: ProblemReporter, outsideClicks: OutsideClickMonitor) {
         self.service = service
         self.catalog = catalog
@@ -43,7 +42,7 @@ final class LauncherPresenter {
 
     // MARK: Opening and closing
 
-    /// Summons the launcher, or dismisses it when it is open.
+    /// Opens the launcher, or closes it if open.
     func toggle() {
         if isOpen {
             dismiss()
@@ -59,7 +58,7 @@ final class LauncherPresenter {
         onShow?(content)
     }
 
-    /// Escape: clears the typed text when there is some, and only otherwise dismisses.
+    /// Esc: clears the text if there is any, otherwise closes.
     func cancel() {
         guard isOpen else { return }
         if typedText.isEmpty {
@@ -69,89 +68,79 @@ final class LauncherPresenter {
         clearQuery()
     }
 
-    /// Empties the search text and shows the full list centered; the launcher stays open.
+    /// Clears the text and shows the full list.
     func clearQuery() {
         guard isOpen else { return }
         typedText = ""
         onQueryCleared?()
-        guard session != nil else { return }
-        session?.updateQuery("")
-        onUpdate?(content, false)
+        refilterSession(by: "")
     }
 
-    /// Hides the launcher without opening anything; does nothing when it is closed.
+    /// Closes without opening anything.
     func dismiss() {
         guard isOpen else { return }
-        // Closed before the panel hides, because hiding it reports loss of key status, which dismisses again.
+        // Mark closed first: hiding loses focus, which would dismiss again.
         isOpen = false
         session = nil
         outsideClicks.stop()
         onHide?()
     }
 
-    /// Opens the selected application; does nothing when there is none.
+    /// Opens the selected app, if any.
     func openSelected() {
         guard let application = session?.selectedApplication else { return }
         open(application)
     }
 
-    /// Hides the launcher, then opens `application`; does nothing when the launcher is closed.
+    /// Closes the launcher, then opens `application`.
     func open(_ application: InstalledApplication) {
         guard isOpen else { return }
         dismiss()
         latestLaunch = Task { await launch(application) }
     }
 
-    /// Test seam: returns once the latest launch has finished, so a test can see its outcome.
+    /// Returns when the latest launch finishes. For tests.
     func waitUntilLaunchFinishes() async {
         await latestLaunch?.value
     }
 
     // MARK: Changing the open launcher
 
-    /// Shows the outcome of a finished scan, but only in place of a message that there is no list.
-    ///
-    /// A list already on screen stays as it is, so nothing moves under the user's hands.
+    /// Shows a finished scan, but only in place of a "no list" message, so nothing moves under the user.
     func catalogDidChange() {
         guard isOpen, session == nil else { return }
-        session = makeSession()
-        onUpdate?(content, false)
+        rebuildSession()
     }
 
-    /// Re-ranks the list on screen after the user's top apps changed, keeping the typed text.
-    ///
-    /// With no list there is nothing to re-rank; `catalogDidChange` builds it when the scan finishes.
+    /// Re-ranks the list after the top apps changed, keeping the typed text.
     func rankingDidChange() {
         guard isOpen, session != nil else { return }
-        session = makeSession()
-        onUpdate?(content, false)
+        rebuildSession()
     }
 
-    /// Moves one item; `direction` is -1 or +1.
+    /// Moves one item (-1 or +1).
     func step(_ direction: Int) {
         move(isAnimated: true) { $0.step(direction) }
     }
 
-    /// Filters by `text`; remembered when there is no list yet.
+    /// Filters by `text`, or remembers it until the list is ready.
     func updateQuery(_ text: String) {
         guard isOpen else { return }
         typedText = text
-        guard session != nil else { return }
-        session?.updateQuery(text)
-        onUpdate?(content, false)
+        refilterSession(by: text)
     }
 
-    /// Marks the start of a swipe, so its momentum counts.
+    /// A swipe started, so its momentum counts.
     func gestureBegan() {
         move(isAnimated: false) { $0.gestureBegan() }
     }
 
-    /// Moves the carousel continuously; positive points advance.
+    /// Scrolls; positive advances.
     func scrolled(byPoints points: Double) {
         move(isAnimated: false) { try $0.scrolled(byPoints: points) }
     }
 
-    /// Moves the carousel by a swipe's momentum; positive points advance.
+    /// Scrolls by momentum; positive advances.
     func momentumScrolled(byPoints points: Double) {
         move(isAnimated: false) { try $0.momentumScrolled(byPoints: points) }
     }
@@ -167,12 +156,26 @@ final class LauncherPresenter {
         do {
             try change(&changedSession)
         } catch {
-            problems.report(
-                .internalFault, message: "TakeOff received a movement it could not use (\(error)). Close the panel and try again.", isAlert: true)
+            problems.report(.internalFault, message: UserText.Launcher.unusableMovement(error), isAlert: true)
             return
         }
         session = changedSession
         guard changedSession.motion.position != previousPosition else { return }
+        showContent(isAnimated: isAnimated)
+    }
+
+    private func refilterSession(by text: String) {
+        guard session != nil else { return }
+        session?.updateQuery(text)
+        showContent()
+    }
+
+    private func rebuildSession() {
+        session = makeSession()
+        showContent()
+    }
+
+    private func showContent(isAnimated: Bool = false) {
         onUpdate?(content, isAnimated)
     }
 
@@ -204,24 +207,26 @@ final class LauncherPresenter {
             problems.resolve(.launch)
             resolveUnsavedHistory()
         } catch LaunchError.applicationMissing(let name) {
-            problems.report(
-                .launch, message: "“\(name)” is no longer where TakeOff found it. The app list is being rescanned; try again in a moment.",
-                isAlert: true)
+            problems.report(.launch, message: UserText.Launch.applicationMissing(name), isAlert: true)
             catalog.rescan()
         } catch LaunchError.launchRejected(let name, let reason) {
-            problems.report(.launch, message: "macOS did not open “\(name)”. \(reason) Try opening it from Finder.", isAlert: true)
+            problems.report(.launch, message: UserText.Launch.launchRejected(name, reason: reason), isAlert: true)
         } catch let error as HistoryError {
-            // History is saved only after the app opened, so an earlier launch problem is over.
+            // Saving happens after opening, so the launch itself worked.
             problems.resolve(.launch)
-            problems.report(.history, message: HistoryProblemMessage.text(for: error), isAlert: !hasUnsavedHistory)
-            hasUnsavedHistory = true
+            reportUnsavedHistory(error)
         } catch {
-            problems.report(
-                .internalFault, message: "Something unexpected happened while opening “\(application.name)” (\(error)). Try again.", isAlert: true)
+            problems.report(.internalFault, message: UserText.Launch.unexpected(application.name, error: error), isAlert: true)
         }
     }
 
-    /// Only a save that failed here is resolved by a save that succeeds; what loading reported stays reported.
+    // Alerts only on the first failed save in a row.
+    private func reportUnsavedHistory(_ error: HistoryError) {
+        problems.report(.history, message: UserText.History.problem(for: error), isAlert: !hasUnsavedHistory)
+        hasUnsavedHistory = true
+    }
+
+    // A good save clears only a failed save; a load problem stays reported.
     private func resolveUnsavedHistory() {
         guard hasUnsavedHistory else { return }
         hasUnsavedHistory = false

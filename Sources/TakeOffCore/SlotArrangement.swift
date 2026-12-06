@@ -1,28 +1,25 @@
 import Foundation
 
-/// The applications in carousel slot order, plus whether the carousel wraps.
+/// Apps in carousel order, and whether the carousel wraps.
 public struct CarouselLayout: Equatable, Sendable {
-    /// Applications in slot order; index 0 is the centered item.
+    /// Index 0 is the centre.
     public let applications: [InstalledApplication]
-    /// Whether the carousel wraps around instead of stopping at its ends.
+    /// Wraps around instead of stopping at the ends.
     public let isLooping: Bool
 
-    /// Creates a layout from slot-ordered applications and the looping flag.
+    /// Creates a layout.
     public init(applications: [InstalledApplication], isLooping: Bool) {
         self.applications = applications
         self.isLooping = isLooping
     }
 }
 
-/// Places ranked applications into carousel slots.
+/// Places ranked apps into carousel slots.
 public enum SlotArrangement {
     private static let loopingThreshold = 9
 
-    /// Index 0 is always the centered item.
-    ///
-    /// Unfiltered with nine or more, ranks alternate around the center: 1, 2, 4, 6, ...,
-    /// then the odd ranks descending to 3, so the best matches sit nearest the center on both sides.
-    /// Filtered lists keep rank order. Nine or more loops either way.
+    /// Index 0 is the centre. An unfiltered list long enough to loop alternates sides (1, 2, 4, 6, ..., 5, 3) so the
+    /// best apps sit next to the centre on both sides; a filtered list keeps rank order.
     public static func arrange(_ ranked: [InstalledApplication], isFiltered: Bool) -> CarouselLayout {
         let isLooping = ranked.count >= loopingThreshold
         guard isLooping, !isFiltered else {

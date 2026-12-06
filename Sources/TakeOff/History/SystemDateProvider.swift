@@ -1,8 +1,8 @@
 import Foundation
 import TakeOffCore
 
-/// Supplies the real current time; tests substitute a fixed `DateProvider` instead.
+/// The real clock.
 struct SystemDateProvider: DateProvider {
-    /// The current instant, read from the system clock on every access.
+    /// Now, read fresh each time.
     var currentDate: Date { Date() }
 }

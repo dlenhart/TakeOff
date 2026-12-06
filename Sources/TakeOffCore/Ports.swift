@@ -1,15 +1,15 @@
 import Foundation
 
-/// What a scan of the application folders found.
+/// What one scan of the app folders found.
 public struct CatalogSnapshot: Equatable, Sendable {
-    /// The applications whose bundles were read successfully.
+    /// Apps that were read successfully.
     public let applications: [InstalledApplication]
-    /// Folders that could not be read; their apps may be missing, so absence proves nothing.
+    /// Folders that couldn't be read, so a missing app may just be in one of them.
     public let skippedLocations: [String]
-    /// Bundles that were found but unusable; they never make the scan incomplete.
+    /// Bundles that were found but couldn't be used.
     public let malformedBundles: [String]
 
-    /// Creates a snapshot from the three outcomes of one scan.
+    /// Creates a snapshot.
     public init(applications: [InstalledApplication], skippedLocations: [String], malformedBundles: [String]) {
         self.applications = applications
         self.skippedLocations = skippedLocations
@@ -17,52 +17,52 @@ public struct CatalogSnapshot: Equatable, Sendable {
     }
 }
 
-/// Raised when the catalog cannot produce a snapshot.
+/// Thrown when no snapshot can be made.
 public enum CatalogError: Error, Equatable, Sendable {
-    /// No snapshot could be produced at all.
+    /// Nothing could be read.
     case unavailable
 }
 
-/// Raised when an application cannot be launched.
+/// Thrown when an app can't be opened.
 public enum LaunchError: Error, Equatable, Sendable {
-    /// The application is no longer on disk.
+    /// The app is gone from disk.
     case applicationMissing(name: String)
-    /// The system refused to open the application.
+    /// macOS refused to open it.
     case launchRejected(name: String, reason: String)
 }
 
-/// Raised when stored launch history cannot be read or written.
+/// Thrown when saved history can't be read or written.
 public enum HistoryError: Error, Equatable, Sendable {
-    /// The stored history could not be parsed; `movedTo` is where it was kept, nil if it could not be moved aside.
+    /// The file couldn't be used; `movedTo` is where it was set aside, or nil if it stayed put.
     case unreadable(movedTo: String?)
-    /// The stored history was written by a newer version, identified by the associated version number.
+    /// Written by a newer TakeOff, with this format version.
     case fromNewerVersion(Int)
-    /// The history could not be written, for the given reason.
+    /// Couldn't be saved.
     case unwritable(reason: String)
 }
 
-/// Finds the installed applications.
+/// Finds installed apps.
 public protocol ApplicationCatalog: Sendable {
-    /// Scans for applications; folders it cannot read are reported in the snapshot, not thrown.
+    /// Scans for apps. Unreadable folders go in the snapshot rather than being thrown.
     func loadApplications() async throws -> CatalogSnapshot
 }
 
-/// Opens applications.
+/// Opens apps.
 @MainActor public protocol ApplicationLauncher {
-    /// Opens the application, throwing `LaunchError` when it cannot be opened.
+    /// Opens the app; throws `LaunchError`.
     func open(_ application: InstalledApplication) async throws
 }
 
-/// Persists launch history.
+/// Saves and loads launch history.
 @MainActor public protocol LaunchHistoryRepository {
-    /// Reads the stored history, throwing `HistoryError` when it cannot be used.
+    /// Reads the saved history; throws `HistoryError`.
     func load() throws -> LaunchHistory
-    /// Replaces the stored history, throwing `HistoryError.unwritable` on failure.
+    /// Replaces the saved history; throws `HistoryError.unwritable`.
     func save(_ history: LaunchHistory) throws
 }
 
-/// Supplies the current time, so tests control the clock.
+/// The current time, injectable for tests.
 public protocol DateProvider: Sendable {
-    /// The current instant.
+    /// Now.
     var currentDate: Date { get }
 }

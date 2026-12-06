@@ -2,7 +2,7 @@ import AppKit
 import TakeOffCore
 
 extension ScrollPhase {
-    /// Translates AppKit's phase; a finger resting in place is still part of the gesture.
+    /// AppKit's phase; a resting finger still counts as part of the gesture.
     init(_ phase: NSEvent.Phase) {
         if phase.contains(.cancelled) {
             self = .cancelled
@@ -21,12 +21,11 @@ extension ScrollPhase {
 }
 
 extension ScrollSample {
-    /// One wheel line is one item, because a user with a wheel mouse expects each notch to step once; measuring the
-    /// line in the carousel's own unit keeps that true if the unit changes.
+    /// One wheel notch moves one item.
     private static let pointsPerLine = CarouselMotion.pointsPerItem
 
-    /// Reads AppKit's values. A movement of the content to the left is negative there and advances the carousel,
-    /// so the sign is turned around; the user's scroll direction setting is already applied.
+    /// Reads AppKit's values, flipping the sign so content moving left advances. The user's scroll direction is
+    /// already applied.
     init(
         phase: NSEvent.Phase, momentumPhase: NSEvent.Phase, scrollingDeltaX: Double, scrollingDeltaY: Double,
         hasPreciseScrollingDeltas: Bool
@@ -37,7 +36,7 @@ extension ScrollSample {
             horizontalPoints: -scrollingDeltaX * pointsPerUnit, verticalPoints: scrollingDeltaY * pointsPerUnit)
     }
 
-    /// Reads a scroll wheel event.
+    /// Reads a scroll event.
     init(_ event: NSEvent) {
         self.init(
             phase: event.phase, momentumPhase: event.momentumPhase,

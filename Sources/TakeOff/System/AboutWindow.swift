@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Shows the About window: opening it activates TakeOff, and closing it returns focus to the app used before.
+/// The About window.
 @MainActor
 final class AboutWindow: FocusReturningWindowController {
-    /// The title bar text.
-    override var windowTitle: String { "About TakeOff" }
+    /// Title bar text.
+    override var windowTitle: String { UserText.Windows.aboutTitle }
 
-    /// Hosts the About lines.
+    /// The About content.
     override func makeContentViewController() -> NSViewController {
         NSHostingController(rootView: AboutView())
     }

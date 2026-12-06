@@ -1,8 +1,15 @@
-import Foundation
+import AppKit
 
-/// Where a window goes on a screen.
+/// Window positioning.
 enum WindowPlacement {
-    /// The origin that puts a window of `size` at the exact centre of `screenFrame`, in whole points so it draws sharply.
+    /// The frame of the screen under the pointer, or the nearest one; nil with no screens.
+    @MainActor
+    static func pointerScreenFrame() -> CGRect? {
+        let frames = NSScreen.screens.map(\.frame)
+        return ScreenSelection.index(of: NSEvent.mouseLocation, inFrames: frames).map { frames[$0] }
+    }
+
+    /// The origin that centres `size` on `screenFrame`, rounded to whole points.
     static func centeredOrigin(of size: CGSize, in screenFrame: CGRect) -> CGPoint {
         CGPoint(x: (screenFrame.midX - size.width / 2).rounded(), y: (screenFrame.midY - size.height / 2).rounded())
     }

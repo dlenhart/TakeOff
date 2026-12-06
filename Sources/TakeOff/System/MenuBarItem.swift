@@ -1,8 +1,6 @@
 import AppKit
 
-/// The arrow-T in the menu bar: a click summons or dismisses the launcher, a right-click or Control-click opens the menu.
-///
-/// While a problem is unresolved the item adds a warning sign, and the menu lists the problems.
+/// The menu bar icon. Click toggles the launcher; right- or Control-click opens the menu, which lists any problems.
 @MainActor
 final class MenuBarItem: NSObject {
     private let presenter: LauncherPresenter
@@ -16,9 +14,7 @@ final class MenuBarItem: NSObject {
     private var mouseDownMonitor: Any?
     private var mouseDownSnapshot: MenuBarClick.MouseDownSnapshot?
 
-    /// Puts the item in the menu bar, showing the problems already reported.
-    ///
-    /// `showCompanionWindow` opens Settings or Help from the menu, floating it above a launcher that is held open.
+    /// Adds the item to the menu bar. `showCompanionWindow` opens Settings or Help from the menu.
     init(
         presenter: LauncherPresenter, settingsWindow: SettingsWindow, helpWindow: HelpWindow, showCompanionWindow: @escaping (LauncherCompanionWindow) -> Void,
         catalog: CatalogMonitor, problems: ProblemReporter
@@ -43,22 +39,22 @@ final class MenuBarItem: NSObject {
     }
 
     private var button: NSStatusBarButton {
-        // A status item made by the system status bar always has a button; without one TakeOff could not be used.
+        // System status items always have a button.
         guard let button = statusItem.button else { fatalError("The menu bar item has no button") }
         return button
     }
 
     private func configureButton() {
         button.title = ""
-        // The image is set by `showProblemState`, which also chooses the warning variant.
+        // `showProblemState` sets the image.
         button.imagePosition = .imageOnly
         button.target = self
         button.action = #selector(buttonPressed)
-        // Acting on mouse-down matches the timestamp captured by the monitor below.
+        // Act on mouse-down so the timestamp matches the monitor's.
         button.sendAction(on: [.leftMouseDown, .rightMouseDown])
     }
 
-    /// A local monitor sees the press before AppKit handles it, so before the panel loses key status and closes.
+    // Sees the click before the panel loses focus and closes.
     private func installMouseDownMonitor() {
         mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self, event.window != nil, event.window === statusItem.button?.window else { return event }
@@ -66,48 +62,50 @@ final class MenuBarItem: NSObject {
             return event
         }
         guard mouseDownMonitor == nil else { return }
-        problems.report(
-            .internalFault,
-            message: "TakeOff could not watch clicks on its menu bar item, so a click while the launcher is open may reopen it. "
-                + "Use the shortcut or Esc to close the launcher, and reopen TakeOff.",
-            isAlert: true)
+        problems.report(.internalFault, message: UserText.MenuBar.clickWatchFailed, isAlert: true)
     }
 
     private func showProblemState() {
         let messageCount = problems.messages.count
         guard messageCount > 0 else {
             button.image = MenuBarIcon.silhouette
-            button.toolTip = "TakeOff"
-            button.setAccessibilityLabel("TakeOff")
+            button.toolTip = UserText.MenuBar.tooltip
+            button.setAccessibilityLabel(UserText.MenuBar.tooltip)
             return
         }
         button.image = MenuBarIcon.silhouetteWithWarning
-        let summary = messageCount == 1 ? "TakeOff has a problem" : "TakeOff has \(messageCount) problems"
-        button.toolTip = "\(summary). Right-click for details."
-        button.setAccessibilityLabel(summary)
+        button.toolTip = UserText.MenuBar.problemTooltip(count: messageCount)
+        button.setAccessibilityLabel(UserText.MenuBar.problemSummary(count: messageCount))
     }
 
     // MARK: Actions
 
     @objc private func buttonPressed() {
-        // Consumed on every press, so a stale snapshot (after dragging off the item) never decides a later one.
+        // Consume it every time so a stale one can't decide a later click.
         let snapshot = mouseDownSnapshot
         mouseDownSnapshot = nil
         if problems.bringOpenAlertForward() { return }
-        let event = NSApplication.shared.currentEvent
+        perform(clickAction(for: NSApplication.shared.currentEvent, snapshot: snapshot))
+    }
+
+    private func clickAction(for event: NSEvent?, snapshot: MenuBarClick.MouseDownSnapshot?) -> MenuBarClick.Action {
         let isMouseDown = event?.type == .leftMouseDown || event?.type == .rightMouseDown
         let wasLauncherOpen = MenuBarClick.wasLauncherOpen(
             snapshot: snapshot, actionEventTimestamp: event?.timestamp, isActionFromMouseDown: isMouseDown,
             isLauncherOpenNow: presenter.isOpen)
         let isMenuRequest = event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true
-        switch MenuBarClick.action(isMenuRequest: isMenuRequest, wasLauncherOpen: wasLauncherOpen) {
+        return MenuBarClick.action(isMenuRequest: isMenuRequest, wasLauncherOpen: wasLauncherOpen)
+    }
+
+    private func perform(_ action: MenuBarClick.Action) {
+        switch action {
         case .showMenu:
             presenter.dismiss()
             showMenu()
         case .dismissLauncher:
             presenter.dismiss()
         case .summonLauncher:
-            // `toggle` closes an open launcher; a summon must only ever open it.
+            // `toggle` would close an open launcher.
             guard !presenter.isOpen else { return }
             presenter.toggle()
         }
@@ -121,7 +119,7 @@ final class MenuBarItem: NSObject {
             openSettings: #selector(openSettings),
             rescan: #selector(rescan),
             quit: #selector(quit))
-        // Assigned only for this press, so plain left clicks keep reaching `buttonPressed`.
+        // Set only for this click so left clicks still reach `buttonPressed`.
         statusItem.menu = MenuBarMenu.make(problemMessages: problems.orderedMessages, commands: commands)
         button.performClick(nil)
         statusItem.menu = nil

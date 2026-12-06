@@ -1,17 +1,17 @@
 import Foundation
 
-/// Runs one action after a delay; scheduling again replaces the waiting action.
+/// Runs one action after a delay; scheduling again replaces it.
 @MainActor
 final class SettleTimer {
     private let start: (_ seconds: Double, _ action: @escaping @MainActor () -> Void) -> (() -> Void)
     private var cancelWaiting: (() -> Void)?
 
-    /// Creates a timer; `start` runs the action once after the delay and returns a function that cancels it.
+    /// `start` runs the action after the delay and returns a cancel function.
     init(start: @escaping (_ seconds: Double, _ action: @escaping @MainActor () -> Void) -> (() -> Void)) {
         self.start = start
     }
 
-    /// Creates a timer on the main run loop that also fires while a mouse button or menu is being tracked.
+    /// A main run loop timer that also fires during mouse or menu tracking.
     convenience init() {
         self.init { seconds, action in
             let timer = Timer(timeInterval: seconds, repeats: false) { _ in
@@ -22,7 +22,7 @@ final class SettleTimer {
         }
     }
 
-    /// Runs `action` after `seconds`, instead of any action still waiting.
+    /// Runs `action` after `seconds`, replacing any pending one.
     func schedule(afterSeconds seconds: Double, action: @escaping @MainActor () -> Void) {
         cancel()
         cancelWaiting = start(seconds) { [weak self] in
@@ -31,7 +31,7 @@ final class SettleTimer {
         }
     }
 
-    /// Drops the waiting action, if any.
+    /// Cancels the pending action.
     func cancel() {
         cancelWaiting?()
         cancelWaiting = nil

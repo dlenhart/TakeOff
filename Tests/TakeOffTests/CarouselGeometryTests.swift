@@ -11,18 +11,18 @@ struct CarouselGeometryTests {
     }
 
     @Test func placesInterpolateBetweenThePrototypesStops() {
-        #expect(CarouselGeometry.place(offset: 0.5) == (66, 108, 1))
-        #expect(CarouselGeometry.place(offset: 0) == (0, 128, 1))
-        #expect(CarouselGeometry.place(offset: 1) == (132, 88, 1))
-        #expect(CarouselGeometry.place(offset: -2) == (-236, 72, 1))
-        #expect(CarouselGeometry.place(offset: 3) == (324, 56, 1))
-        #expect(CarouselGeometry.place(offset: -3.5) == (-360, 48, 0.5))
+        #expect(CarouselGeometry.place(offset: 0.5) == CarouselPlacement(horizontalOffset: 66, size: 108, opacity: 1))
+        #expect(CarouselGeometry.place(offset: 0) == CarouselPlacement(horizontalOffset: 0, size: 128, opacity: 1))
+        #expect(CarouselGeometry.place(offset: 1) == CarouselPlacement(horizontalOffset: 132, size: 88, opacity: 1))
+        #expect(CarouselGeometry.place(offset: -2) == CarouselPlacement(horizontalOffset: -236, size: 72, opacity: 1))
+        #expect(CarouselGeometry.place(offset: 3) == CarouselPlacement(horizontalOffset: 324, size: 56, opacity: 1))
+        #expect(CarouselGeometry.place(offset: -3.5) == CarouselPlacement(horizontalOffset: -360, size: 48, opacity: 0.5))
     }
 
     @Test func itemsAtDistanceFourOrFurtherAreInvisibleAtTheEdge() {
         #expect(CarouselGeometry.place(offset: -4).opacity == 0)
-        #expect(CarouselGeometry.place(offset: 4) == (396, 40, 0))
-        #expect(CarouselGeometry.place(offset: -9) == (-396, 40, 0))
+        #expect(CarouselGeometry.place(offset: 4) == CarouselPlacement(horizontalOffset: 396, size: 40, opacity: 0))
+        #expect(CarouselGeometry.place(offset: -9) == CarouselPlacement(horizontalOffset: -396, size: 40, opacity: 0))
     }
 
     @Test func drawsSevenItemsAtRestAndEightBetweenItems() {

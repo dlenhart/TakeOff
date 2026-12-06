@@ -1,17 +1,16 @@
 import AppKit
 
-/// A key that drives the launcher instead of editing the search text.
-///
-/// Keys arrive as text editing commands, so an input method that is composing text has already had its turn.
+/// A key that drives the launcher instead of editing the text. Arrives as an editing command, so an input method
+/// that is composing has already had its turn.
 enum LauncherKeyCommand: Equatable {
-    /// Move the selection by -1 or +1.
+    /// Move by -1 or +1.
     case step(Int)
-    /// Open the selected application.
+    /// Open the selected app.
     case openSelected
-    /// Close the launcher without opening anything.
+    /// Close without opening anything.
     case dismiss
 
-    /// Nil for a command that belongs to the search field.
+    /// Nil for commands the search field handles itself.
     init?(_ selector: Selector) {
         switch selector {
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.moveRight(_:)): self = .step(1)

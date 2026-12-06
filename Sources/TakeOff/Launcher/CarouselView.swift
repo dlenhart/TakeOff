@@ -1,14 +1,14 @@
 import AppKit
 import TakeOffCore
 
-/// Draws the icons of one session as layers, and turns a click on an icon into a request to open it.
+/// Draws the session's icons as layers and turns clicks into open requests.
 @MainActor
 final class CarouselView: NSView {
-    /// Called with the application whose icon was clicked.
+    /// Called with the clicked app.
     var onOpen: ((InstalledApplication) -> Void)?
 
-    private static let animationSeconds = 0.150
-    private static let hoverFadeSeconds = 0.100
+    private static let transformKeyPath = #keyPath(CALayer.transform)
+    private static let opacityKeyPath = #keyPath(CALayer.opacity)
 
     private let icons: IconCache
     private let iconCenter: CGPoint
@@ -16,18 +16,18 @@ final class CarouselView: NSView {
     private var slots: [CarouselSlot] = []
     private var applications: [InstalledApplication] = []
     private var pressedApplication: InstalledApplication?
-    /// The highlight behind the icon under the pointer; fully transparent when there is none.
+    /// The highlight behind the hovered icon; transparent when none.
     let hoverPlateLayer = CALayer()
     private var hoverTrackingArea: NSTrackingArea?
 
-    /// Creates a view whose centered icon has its middle at `iconCenter`, measured from the bottom left.
+    /// `iconCenter` is the centre icon's middle, from the bottom left.
     init(frame: NSRect, iconCenter: CGPoint, icons: IconCache) {
         self.icons = icons
         self.iconCenter = iconCenter
         super.init(frame: frame)
         wantsLayer = true
-        // First, so every icon is drawn over it.
-        hoverPlateLayer.backgroundColor = NSColor(white: 1, alpha: 0.12).cgColor
+        // Added first so icons draw over it.
+        hoverPlateLayer.backgroundColor = TakeOffColors.hoverPlate.cgColor
         hoverPlateLayer.opacity = 0
         layer?.addSublayer(hoverPlateLayer)
     }
@@ -35,10 +35,10 @@ final class CarouselView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("CarouselView is created in code") }
 
-    /// The identities whose icons are drawn now.
+    /// The apps currently drawn.
     var drawnIdentities: Set<ApplicationIdentity> { Set(layersByIdentity.keys) }
 
-    /// Draws `session`. Items that stay move there, over 150 ms when `isAnimated`.
+    /// Draws `session`, animating items that stay when `isAnimated`.
     func show(_ session: LauncherSession, isAnimated: Bool) {
         applications = session.layout.applications
         slots = CarouselGeometry.drawnSlots(
@@ -48,12 +48,12 @@ final class CarouselView: NSView {
             removeLayers(except: Set(slots.map { applications[$0.index].identity }))
             for slot in slots { draw(slot, isAnimated: isAnimated) }
         }
-        // Icons move under a pointer that does not; the plate returns with the next real mouse move.
+        // Icons moved under a still pointer; the plate comes back on the next mouse move.
         hideHoverPlate(isAnimated: false)
         startTrackingMouseMoves()
     }
 
-    /// Removes every icon, so nothing is drawn or redrawn while there is nothing to show.
+    /// Removes every icon.
     func clear() {
         applications = []
         slots = []
@@ -63,7 +63,7 @@ final class CarouselView: NSView {
         stopTrackingMouseMoves()
     }
 
-    /// Replaces the picture of one icon, if it is drawn.
+    /// Refreshes one icon's picture, if drawn.
     func redrawIcon(for identity: ApplicationIdentity) {
         guard let iconLayer = layersByIdentity[identity] else { return }
         withoutImplicitAnimation { iconLayer.contents = icons.icon(for: identity) }
@@ -79,7 +79,7 @@ final class CarouselView: NSView {
         var startTransform = visibleLayer.transform
         var startOpacity = visibleLayer.opacity
         if existingLayer == nil {
-            // An item that comes into view slides in from the edge, as in the prototype.
+            // New items slide in from the edge.
             let edgePlace = CarouselGeometry.place(offset: slot.offset < 0 ? -CarouselGeometry.hiddenDistance : CarouselGeometry.hiddenDistance)
             startTransform = Self.transform(horizontalOffset: edgePlace.horizontalOffset, size: edgePlace.size)
             startOpacity = Float(edgePlace.opacity)
@@ -90,8 +90,8 @@ final class CarouselView: NSView {
         iconLayer.transform = Self.transform(horizontalOffset: place.horizontalOffset, size: place.size)
         iconLayer.opacity = Float(place.opacity)
         guard isAnimated else { return }
-        animate("transform", of: iconLayer, from: startTransform)
-        animate("opacity", of: iconLayer, from: startOpacity)
+        animate(Self.transformKeyPath, of: iconLayer, from: startTransform)
+        animate(Self.opacityKeyPath, of: iconLayer, from: startOpacity)
     }
 
     private func makeLayer(for identity: ApplicationIdentity) -> CALayer {
@@ -116,7 +116,7 @@ final class CarouselView: NSView {
     private func animate(_ keyPath: String, of iconLayer: CALayer, from startValue: Any) {
         let animation = CABasicAnimation(keyPath: keyPath)
         animation.fromValue = startValue
-        animation.duration = Self.animationSeconds
+        animation.duration = Timing.carouselMoveSeconds
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
         iconLayer.add(animation, forKey: keyPath)
     }
@@ -135,15 +135,15 @@ final class CarouselView: NSView {
 
     // MARK: Clicks
 
-    /// A click that also activates the window must still work, since the panel takes no activation.
+    /// The panel never activates, so the first click must count.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// Remembers the icon pressed, so the release can tell whether it is a click.
+    /// Remembers the pressed icon.
     override func mouseDown(with event: NSEvent) {
         pressedApplication = application(under: event)
     }
 
-    /// Opens only when the press and the release are on the same icon, as a button would.
+    /// Opens only if press and release hit the same icon, like a button.
     override func mouseUp(with event: NSEvent) {
         let releasedApplication = application(under: event)
         defer { pressedApplication = nil }
@@ -162,7 +162,7 @@ final class CarouselView: NSView {
 
     // MARK: Hover
 
-    /// Highlights the icon under the pointer; the same hit test as a click.
+    /// Highlights the hovered icon, using the same hit test as clicks.
     override func mouseMoved(with event: NSEvent) {
         guard let hoveredSlot = slot(under: event) else {
             hideHoverPlate(isAnimated: true)
@@ -178,7 +178,7 @@ final class CarouselView: NSView {
         setHoverPlateOpacity(1, isAnimated: true)
     }
 
-    /// Removes the highlight when the pointer leaves.
+    /// Clears the highlight.
     override func mouseExited(with event: NSEvent) {
         hideHoverPlate(isAnimated: true)
     }
@@ -187,7 +187,7 @@ final class CarouselView: NSView {
         setHoverPlateOpacity(0, isAnimated: isAnimated)
     }
 
-    /// Fades over a short time, except with Reduce Motion or when asked for none.
+    // Fades unless Reduce Motion is on or `isAnimated` is false.
     private func setHoverPlateOpacity(_ opacity: Float, isAnimated: Bool) {
         guard hoverPlateLayer.opacity != opacity else { return }
         let startOpacity = hoverPlateLayer.presentation()?.opacity ?? hoverPlateLayer.opacity
@@ -196,13 +196,13 @@ final class CarouselView: NSView {
             hoverPlateLayer.opacity = opacity
         }
         guard isAnimated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        let fade = CABasicAnimation(keyPath: "opacity")
+        let fade = CABasicAnimation(keyPath: Self.opacityKeyPath)
         fade.fromValue = startOpacity
-        fade.duration = Self.hoverFadeSeconds
-        hoverPlateLayer.add(fade, forKey: "opacity")
+        fade.duration = Timing.hoverFadeSeconds
+        hoverPlateLayer.add(fade, forKey: Self.opacityKeyPath)
     }
 
-    /// Only while there is something shown, so a hidden panel receives no mouse events.
+    // Only while something is shown, so a hidden panel gets no mouse events.
     private func startTrackingMouseMoves() {
         guard hoverTrackingArea == nil else { return }
         let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)

@@ -21,16 +21,16 @@ struct LauncherCompanionCoordinatorTests {
         var isVisible = false
         var isRecording = false
         var isFloatingAboveLauncher = false
-        var handsFocusBackOnClose = true
+        var isHandingFocusBackOnClose = true
         var onClose: ((NSRunningApplication?) -> Void)?
         var showCount = 0
         var closeCount = 0
         func show() { showCount += 1; isVisible = true }
-        var handsFocusBackOnCloseWhenClosed: Bool?
+        var wasHandingFocusBackWhenClosed: Bool?
         /// Closes as the real window does: the flag is read first, then `onClose` runs.
         func close() {
             closeCount += 1
-            handsFocusBackOnCloseWhenClosed = handsFocusBackOnClose
+            wasHandingFocusBackWhenClosed = isHandingFocusBackOnClose
             onClose?(NSRunningApplication.current)
         }
     }
@@ -71,7 +71,7 @@ struct LauncherCompanionCoordinatorTests {
         parts.coordinator.openFromLauncher(parts.window)
         #expect(parts.launcher.isHeldOpen)
         #expect(parts.window.isFloatingAboveLauncher)
-        #expect(!parts.window.handsFocusBackOnClose)
+        #expect(!parts.window.isHandingFocusBackOnClose)
         #expect(parts.window.showCount == 1)
     }
 
@@ -81,7 +81,7 @@ struct LauncherCompanionCoordinatorTests {
         parts.coordinator.openFromLauncher(parts.window)
         #expect(parts.launcher.isHeldOpen)
         #expect(parts.window.isFloatingAboveLauncher)
-        #expect(!parts.window.handsFocusBackOnClose)
+        #expect(!parts.window.isHandingFocusBackOnClose)
         #expect(parts.window.showCount == 1)
     }
 
@@ -98,7 +98,7 @@ struct LauncherCompanionCoordinatorTests {
         #expect(parts.log.events == ["handFocusBack", "takeTypingAgain"])
         #expect(!parts.launcher.isHeldOpen)
         #expect(!parts.window.isFloatingAboveLauncher)
-        #expect(parts.window.handsFocusBackOnClose)
+        #expect(parts.window.isHandingFocusBackOnClose)
     }
 
     @Test func closingSettingsAfterTheLauncherClosedMakesNoCoordinatorHandBack() throws {
@@ -147,7 +147,7 @@ struct LauncherCompanionCoordinatorTests {
         parts.coordinator.openFromLauncher(parts.window)
         parts.coordinator.launcherDidClose()
         #expect(!parts.window.isFloatingAboveLauncher)
-        #expect(parts.window.handsFocusBackOnClose)
+        #expect(parts.window.isHandingFocusBackOnClose)
         #expect(!parts.launcher.isHeldOpen)
         #expect(parts.window.closeCount == 0)
     }
@@ -168,10 +168,10 @@ struct LauncherCompanionCoordinatorTests {
         parts.coordinator.launcherDidClose()
         parts.coordinator.launcherClosedByOutsideClick()
         #expect(parts.window.closeCount == 1)
-        #expect(parts.window.handsFocusBackOnCloseWhenClosed == false)
+        #expect(parts.window.wasHandingFocusBackWhenClosed == false)
         #expect(parts.log.events.isEmpty)
         #expect(parts.launcher.takeTypingAgainCount == 0)
-        #expect(parts.window.handsFocusBackOnClose)
+        #expect(parts.window.isHandingFocusBackOnClose)
     }
 
     @Test func outsideClickOnALaterSummonLeavesOrdinarySettingsOpen() {
@@ -196,12 +196,12 @@ struct LauncherCompanionCoordinatorTests {
         let parts = Parts()
         parts.window.isVisible = true
         parts.window.isRecording = true
-        #expect(parts.coordinator.shouldIgnoreShortcut)
+        #expect(parts.coordinator.isShortcutIgnored)
         parts.window.isRecording = false
-        #expect(!parts.coordinator.shouldIgnoreShortcut)
+        #expect(!parts.coordinator.isShortcutIgnored)
         parts.window.isVisible = false
         parts.window.isRecording = true
-        #expect(!parts.coordinator.shouldIgnoreShortcut)
+        #expect(!parts.coordinator.isShortcutIgnored)
     }
 
     // MARK: Two companions
@@ -244,11 +244,11 @@ struct LauncherCompanionCoordinatorTests {
         parts.coordinator.launcherClosedByOutsideClick()
         #expect(parts.window.closeCount == 1)
         #expect(parts.helpWindow.closeCount == 1)
-        #expect(parts.window.handsFocusBackOnCloseWhenClosed == false)
-        #expect(parts.helpWindow.handsFocusBackOnCloseWhenClosed == false)
+        #expect(parts.window.wasHandingFocusBackWhenClosed == false)
+        #expect(parts.helpWindow.wasHandingFocusBackWhenClosed == false)
         #expect(parts.log.events.isEmpty)
-        #expect(parts.window.handsFocusBackOnClose)
-        #expect(parts.helpWindow.handsFocusBackOnClose)
+        #expect(parts.window.isHandingFocusBackOnClose)
+        #expect(parts.helpWindow.isHandingFocusBackOnClose)
     }
 
     @Test func launcherClosingTurnsEveryCompanionIntoAnOrdinaryWindow() {
@@ -258,7 +258,7 @@ struct LauncherCompanionCoordinatorTests {
         parts.coordinator.launcherDidClose()
         for window in [parts.window, parts.helpWindow] {
             #expect(!window.isFloatingAboveLauncher)
-            #expect(window.handsFocusBackOnClose)
+            #expect(window.isHandingFocusBackOnClose)
             #expect(window.closeCount == 0)
         }
         #expect(!parts.launcher.isHeldOpen)
@@ -291,7 +291,7 @@ struct LauncherCompanionCoordinatorTests {
         let parts = Parts()
         parts.helpWindow.isVisible = true
         parts.helpWindow.isRecording = false
-        #expect(!parts.coordinator.shouldIgnoreShortcut)
+        #expect(!parts.coordinator.isShortcutIgnored)
     }
 
     // MARK: Follow-ups
@@ -301,7 +301,7 @@ struct LauncherCompanionCoordinatorTests {
         parts.coordinator.openFromLauncher(parts.window)
         parts.coordinator.showFromMenu(parts.helpWindow)
         #expect(parts.helpWindow.isFloatingAboveLauncher)
-        #expect(parts.helpWindow.handsFocusBackOnClose)
+        #expect(parts.helpWindow.isHandingFocusBackOnClose)
         #expect(parts.helpWindow.showCount == 1)
     }
 

@@ -54,4 +54,14 @@ struct LauncherLayoutTests {
     @Test func borderIsOnePoint() {
         #expect(LauncherLayout.borderWidth == 1)
     }
+
+    @Test func clearButtonSitsAtTheRightEndOfThePillVerticallyCentred() {
+        #expect(LauncherLayout.clearButtonFrame == NSRect(x: 268, y: 12, width: 20, height: 20))
+    }
+
+    @Test func searchFieldMarginsLeaveTheSameWidthAsBefore() {
+        let width = LauncherLayout.searchPillFrame.width - 2 * LauncherLayout.searchFieldHorizontalInset
+        #expect(width == 220)
+        #expect(LauncherLayout.clearButtonFrame.minX >= LauncherLayout.searchFieldHorizontalInset + width)
+    }
 }

@@ -1,20 +1,18 @@
 import Foundation
 
-/// A calendar day in UTC, counted from 1970-01-01.
+/// A UTC calendar day, counted from 1970-01-01.
 public struct LaunchDay: Hashable, Comparable, Sendable {
-    /// Whole UTC days since 1970-01-01; negative before the epoch.
+    /// Days since 1970-01-01; negative before it.
     public let daysSinceEpoch: Int
 
     private static let secondsPerDay = 86_400.0
 
-    /// Creates a day directly from its epoch offset, for stored or computed values.
+    /// Creates a day from its offset.
     public init(daysSinceEpoch: Int) {
         self.daysSinceEpoch = daysSinceEpoch
     }
 
-    /// Creates the UTC day containing `date`, which must be finite and within `Int` days of the epoch.
-    ///
-    /// Floor division keeps dates before 1970 on the correct (earlier) day.
+    /// The UTC day containing `date`. Rounds down so dates before 1970 land on the right day.
     public init(date: Date) {
         let flooredDays = (date.timeIntervalSince1970 / Self.secondsPerDay).rounded(.down)
         precondition(
@@ -24,30 +22,28 @@ public struct LaunchDay: Hashable, Comparable, Sendable {
         self.daysSinceEpoch = Int(flooredDays)
     }
 
-    /// Orders days chronologically.
+    /// Earlier days sort first.
     public static func < (lhs: LaunchDay, rhs: LaunchDay) -> Bool {
         lhs.daysSinceEpoch < rhs.daysSinceEpoch
     }
 }
 
-/// Raised when launch history is given an invalid change.
+/// Thrown for an invalid change to launch history.
 public enum LaunchHistoryError: Error, Equatable, Sendable {
-    /// A launch count of zero or less was supplied; counts record launches that happened.
+    /// The count was zero or less.
     case nonPositiveCount
-    /// Adding the count would exceed `Int.max`, as a corrupt stored history could cause.
+    /// The total would pass `Int.max`, which only a corrupt file could cause.
     case countOverflow
 }
 
-/// Launch counts per application per UTC day.
+/// Launch counts per app per UTC day.
 public struct LaunchHistory: Equatable, Sendable {
     private var countsByIdentity: [ApplicationIdentity: [LaunchDay: Int]] = [:]
 
-    /// Creates an empty history.
+    /// An empty history.
     public init() {}
 
-    /// Adds `count` launches onto whatever the day already holds.
-    /// Throws `nonPositiveCount` for zero or less and `countOverflow` when the sum would exceed
-    /// `Int.max`; history is unchanged in both cases.
+    /// Adds `count` launches to the day. Throws, leaving history unchanged, for a count below 1 or an overflow.
     public mutating func add(_ count: Int, for identity: ApplicationIdentity, on day: LaunchDay) throws {
         guard count > 0 else { throw LaunchHistoryError.nonPositiveCount }
         let existingCount = countsByIdentity[identity]?[day] ?? 0
@@ -56,17 +52,17 @@ public struct LaunchHistory: Equatable, Sendable {
         countsByIdentity[identity, default: [:]][day] = newCount
     }
 
-    /// The recorded counts for one application, empty when it has none.
+    /// One app's counts by day; empty when it has none.
     public func counts(for identity: ApplicationIdentity) -> [LaunchDay: Int] {
         countsByIdentity[identity] ?? [:]
     }
 
-    /// Every identity that has at least one count.
+    /// Every app with at least one count.
     public var identities: Set<ApplicationIdentity> {
         Set(countsByIdentity.keys)
     }
 
-    /// Drops days strictly before `cutoff`, and identities left with no days.
+    /// Drops days before `cutoff`, and apps left with none.
     public func pruned(before cutoff: LaunchDay) -> LaunchHistory {
         var result = LaunchHistory()
         for (identity, countsByDay) in countsByIdentity {
@@ -77,12 +73,10 @@ public struct LaunchHistory: Equatable, Sendable {
         return result
     }
 
-    /// Moves history of an uninstalled or relocated app onto its replacement (ADR 0002).
+    /// Moves a missing app's history onto its replacement (ADR 0002).
     ///
-    /// An identity missing from `installedApplications` is inherited only when exactly one
-    /// installed app shares its bundle identifier, that app has no history, and no other
-    /// missing identity shares the bundle identifier. Otherwise the history is kept as is.
-    /// Every decision reads the original history, so the result is independent of iteration order.
+    /// Only when exactly one installed app has the same bundle ID, it has no history yet, and no other missing app
+    /// shares that ID. Decisions read the original history, so iteration order doesn't matter.
     public func reconciled(with installedApplications: [InstalledApplication]) -> LaunchHistory {
         let installedIdentities = Set(installedApplications.map(\.identity))
         let missingIdentities = identities.subtracting(installedIdentities)

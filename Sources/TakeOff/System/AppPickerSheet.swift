@@ -2,23 +2,21 @@ import AppKit
 import SwiftUI
 import TakeOffCore
 
-/// The sheet on the settings window where the user ticks the apps to rank first.
+/// The Settings sheet where the user ticks their top apps.
 struct AppPickerSheet: View {
-    /// The state shown and the commands for the user's changes.
+    /// State and actions.
     let model: SettingsWindowModel
 
-    private static let iconSize: CGFloat = 20
-
-    /// The filter, the list (or why there is none), and the footer.
+    /// Filter field, app list (or why there isn't one), and footer.
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Filter", text: Bindable(model).appPickerQuery)
+            TextField(UserText.TopApps.filterPlaceholder, text: Bindable(model).appPickerQuery)
                 .textFieldStyle(.roundedBorder)
-                .padding(12)
+                .padding(WindowLayout.appPickerPadding)
             content
             footer
         }
-        .frame(width: 400, height: 500)
+        .frame(width: WindowLayout.appPickerSize.width, height: WindowLayout.appPickerSize.height)
         .background(.takeOffWindowBackground)
     }
 
@@ -31,26 +29,25 @@ struct AppPickerSheet: View {
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            let rows = model.appPickerRows
-            List(rows) { row in
-                HStack(spacing: 8) {
-                    Toggle(
-                        isOn: Binding(get: { row.isChosen }, set: { _ in model.toggleChoice(of: row.id) })
-                    ) {
-                        HStack(spacing: 8) {
-                            SmallIconView(icon: model.smallIcons.icon(for: row.application), size: Self.iconSize)
-                            Text(row.application.name)
-                        }
-                    }
-                    .toggleStyle(.checkbox)
-                    .disabled(!row.isSelectable)
-                    Spacer()
-                }
-                .foregroundStyle(.takeOffPrimaryText)
-                .listRowBackground(Color.takeOffRaisedSurface)
-            }
-            .scrollContentBackground(.hidden)
+            List(model.appPickerRows, rowContent: rowView)
+                .scrollContentBackground(.hidden)
         }
+    }
+
+    private func rowView(_ row: AppPickerRow) -> some View {
+        HStack(spacing: WindowLayout.appPickerRowSpacing) {
+            Toggle(isOn: Binding(get: { row.isChosen }, set: { _ in model.toggleChoice(of: row.id) })) {
+                HStack(spacing: WindowLayout.appPickerRowSpacing) {
+                    SmallIconView(icon: model.smallIcons.icon(for: row.application), size: WindowLayout.appPickerIconSize)
+                    Text(row.application.name)
+                }
+            }
+            .toggleStyle(.checkbox)
+            .disabled(!row.isSelectable)
+            Spacer()
+        }
+        .foregroundStyle(.takeOffPrimaryText)
+        .listRowBackground(Color.takeOffRaisedSurface)
     }
 
     private var footer: some View {
@@ -58,9 +55,9 @@ struct AppPickerSheet: View {
             Text(model.chosenCountText)
                 .foregroundStyle(.takeOffMutedText)
             Spacer()
-            Button("Done") { model.isShowingAppPicker = false }
+            Button(UserText.TopApps.done) { model.isShowingAppPicker = false }
                 .keyboardShortcut(.defaultAction)
         }
-        .padding(12)
+        .padding(WindowLayout.appPickerPadding)
     }
 }

@@ -1,13 +1,13 @@
 import ServiceManagement
 
-/// Whether macOS opens TakeOff at login; `SMAppService.mainApp` in the app, a fake in tests.
+/// Launch at login: `SMAppService.mainApp`, or a fake in tests.
 @MainActor
 protocol LoginItem {
-    /// What macOS currently does with this login item.
+    /// The current status.
     var status: SMAppService.Status { get }
-    /// Asks macOS to open TakeOff at login; throws when it refuses, as it does with no app bundle.
+    /// Turns it on; throws if macOS refuses (e.g. under `swift run`).
     func register() throws
-    /// Asks macOS to stop opening TakeOff at login.
+    /// Turns it off.
     func unregister() throws
 }
 

@@ -1,41 +1,55 @@
 import Foundation
 
-/// One item that is drawn, and its signed distance in items from the center.
+/// A drawn item and its distance from the centre.
 struct CarouselSlot: Equatable {
-    /// Position of the item in the filtered list.
+    /// Index in the filtered list.
     let index: Int
-    /// Signed distance in items from the center; negative is left of it.
+    /// Items from the centre; negative is left.
     let offset: Double
 }
 
-/// The measurements of the carousel: which items are drawn, and where, how large and how opaque.
+/// Where one icon is drawn, relative to the centre.
+struct CarouselPlacement: Equatable {
+    /// Points from the centre; negative is left.
+    let horizontalOffset: Double
+    /// Points per side.
+    let size: Double
+    /// 0 to 1.
+    let opacity: Double
+}
+
+/// The plate drawn behind a hovered icon.
+struct HoverPlate: Equatable {
+    /// Points per side.
+    let size: Double
+    let cornerRadius: Double
+}
+
+/// Which items the carousel draws, and where, how big and how opaque.
 enum CarouselGeometry {
-    /// Items at this distance from the center, or further, are not drawn.
+    /// Items this far from the centre or more aren't drawn.
     static let hiddenDistance = 4.0
-    /// Edge length in points of the centered icon.
+    /// Points per side of the centre icon.
     static let centeredIconSize = 128.0
 
     private static let horizontalOffsets = [0.0, 132, 236, 324, 396]
     private static let sizes = [centeredIconSize, 88, 72, 56, 40]
 
-    /// Where an item `offset` items from the center is drawn, relative to the center.
-    static func place(offset: Double) -> (horizontalOffset: Double, size: Double, opacity: Double) {
+    /// Where an item `offset` items from the centre is drawn, relative to the centre.
+    static func place(offset: Double) -> CarouselPlacement {
         let distance = min(abs(offset), hiddenDistance)
         let horizontalDistance = interpolate(horizontalOffsets, at: distance)
-        return (
+        return CarouselPlacement(
             horizontalOffset: offset < 0 ? -horizontalDistance : horizontalDistance,
             size: interpolate(sizes, at: distance),
-            opacity: min(1, hiddenDistance - distance)
-        )
+            opacity: min(1, hiddenDistance - distance))
     }
 
-    /// The items to draw from left to right; each item appears at most once.
-    ///
-    /// Only the neighborhood of `position` is visited, so the cost does not grow with the number of items.
+    /// The items to draw, left to right. Only looks near `position`, so cost doesn't grow with item count.
     static func drawnSlots(position: Double, itemCount: Int, isLooping: Bool) -> [CarouselSlot] {
         guard itemCount > 0 else { return [] }
         precondition(!isLooping || Double(itemCount) > 2 * hiddenDistance, "a looping carousel needs at least nine items")
-        // A looping position is unbounded; reducing it first keeps the conversion to Int safe.
+        // Reduce a looping position first so the Int conversion is safe.
         let center = isLooping ? position.truncatingRemainder(dividingBy: Double(itemCount)) : position
         let firstSlot = Int((center - hiddenDistance).rounded(.down)) + 1
         let lastSlot = Int((center + hiddenDistance).rounded(.up)) - 1
@@ -47,7 +61,7 @@ enum CarouselGeometry {
         }
     }
 
-    /// The drawn slot whose icon contains a point, given relative to the center of the centered icon.
+    /// The slot whose icon contains a point measured from the centre icon's middle.
     static func slot(atHorizontal horizontal: Double, vertical: Double, in slots: [CarouselSlot]) -> CarouselSlot? {
         slots.first { slot in
             let place = place(offset: slot.offset)
@@ -55,15 +69,15 @@ enum CarouselGeometry {
         }
     }
 
-    /// The padding around an icon on each side, for the plate that highlights it.
+    /// Padding around an icon for its hover plate.
     static let hoverPlatePadding = 8.0
-    /// How round the plate's corners are, relative to its edge; the grid mockup uses 18 on about 100.
+    /// Corner radius as a fraction of the plate's size.
     static let hoverPlateCornerRatio = 0.18
 
-    /// The edge length and corner radius of the plate behind an icon drawn `iconSize` points wide.
-    static func hoverPlate(forIconSize iconSize: Double) -> (size: Double, cornerRadius: Double) {
+    /// Size and corner radius of the plate behind an icon.
+    static func hoverPlate(forIconSize iconSize: Double) -> HoverPlate {
         let size = iconSize + 2 * hoverPlatePadding
-        return (size: size, cornerRadius: size * hoverPlateCornerRatio)
+        return HoverPlate(size: size, cornerRadius: size * hoverPlateCornerRatio)
     }
 
     private static func interpolate(_ stops: [Double], at distance: Double) -> Double {

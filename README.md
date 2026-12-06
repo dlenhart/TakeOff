@@ -8,7 +8,7 @@ A small, fast app launcher for the Mac menu bar. Press a shortcut and a carousel
 of the screen, over any window, full-screen apps included. Start typing to find an app, press Return to open it.
 Your most-used apps (or the ones you choose) sit in the middle.
 
-© 2026 Drew D. Lenhart, dd/l software
+© 2026 Drew D. Lenhart, **dd/l software**.
 
 ## Requirements
 

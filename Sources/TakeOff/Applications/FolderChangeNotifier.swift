@@ -1,19 +1,17 @@
 import CoreServices
 import Foundation
 
-/// Raised when file system notifications cannot be set up.
+/// Thrown when file system notifications can't be set up.
 enum FolderChangeNotifierError: Error, Equatable {
     case streamCreationFailed
     case streamStartFailed
 }
 
-/// Tells the app that something changed under the watched folders, using FSEvents.
-///
-/// The system coalesces changes for `latency` seconds, so installing an app reports once, not once per
-/// file. Nothing runs while the folders are quiet: there are no timers and no polling.
+/// Reports changes under the watched folders, using FSEvents. Changes are batched for `latency` seconds, so an
+/// install reports once; quiet folders cost nothing.
 @MainActor
 final class FolderChangeNotifier {
-    /// Holds the callback for the C stream; the stream retains it and releases it when the stream is released.
+    /// The callback, handed to the C stream, which retains it.
     private final class CallbackBox: Sendable {
         let onChange: @MainActor () -> Void
         init(onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
@@ -23,8 +21,8 @@ final class FolderChangeNotifier {
     private let latency: TimeInterval
     private var stream: FSEventStreamRef?
 
-    /// Creates a notifier for `roots`. `latency` is how long the system gathers changes before reporting.
-    init(roots: [URL], latency: TimeInterval = 2) {
+    /// `latency` is how long changes are batched before reporting.
+    init(roots: [URL], latency: TimeInterval = Timing.folderChangeBatchingSeconds) {
         self.rootPaths = roots.map { $0.path(percentEncoded: false) }
         self.latency = latency
     }
@@ -36,9 +34,7 @@ final class FolderChangeNotifier {
         FSEventStreamRelease(stream)
     }
 
-    /// Starts watching; `onChange` runs on the main actor, after each batch of changes.
-    ///
-    /// Throws when the stream cannot be created or started. Starting twice is a programming error.
+    /// Starts watching; `onChange` runs on the main actor after each batch. Throws if the stream fails.
     func start(onChange: @escaping @MainActor () -> Void) throws {
         precondition(stream == nil, "FolderChangeNotifier.start was called twice")
 
@@ -61,7 +57,7 @@ final class FolderChangeNotifier {
         stream = createdStream
     }
 
-    // The stream calls these from C on its own schedule, so they are not part of the main actor's state.
+    // Called from C by the stream, so they're nonisolated.
 
     private nonisolated static let retainCallbackBox: @convention(c) (UnsafeRawPointer?) -> UnsafeRawPointer? = { info in
         guard let info else { return nil }
@@ -77,7 +73,7 @@ final class FolderChangeNotifier {
     private nonisolated static let deliverChanges: FSEventStreamCallback = { _, info, _, _, _, _ in
         guard let info else { return }
         let box = Unmanaged<CallbackBox>.fromOpaque(info).takeUnretainedValue()
-        // The stream is scheduled on the main queue, so this is already the main actor's thread.
+        // The stream runs on the main queue.
         MainActor.assumeIsolated { box.onChange() }
     }
 }

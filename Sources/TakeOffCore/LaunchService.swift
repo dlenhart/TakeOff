@@ -1,9 +1,8 @@
 import Foundation
 
-/// Opens applications and is the only writer of launch history in memory.
+/// Opens apps and owns the in-memory launch history.
 ///
-/// The user's saved history must never be overwritten by accident, so saving stays off for the
-/// run whenever the stored history could not be read and kept safe.
+/// If the saved history couldn't be read and set aside safely, saving stays off for the run so it's never overwritten.
 @MainActor public final class LaunchService {
     private static let retainedDays = 180
 
@@ -15,7 +14,7 @@ import Foundation
     private var hasLoadedHistory = false
     private var isSavingEnabled = false
 
-    /// Creates a service; call `loadHistory()` before the first launch.
+    /// Call `loadHistory()` before the first launch.
     public init(
         launcher: any ApplicationLauncher,
         repository: any LaunchHistoryRepository,
@@ -26,11 +25,7 @@ import Foundation
         self.dateProvider = dateProvider
     }
 
-    /// Replaces the in-memory history with the stored one.
-    ///
-    /// On any error the history starts empty and the same error is rethrown. Saving stays enabled
-    /// only after success or an unreadable history that was moved aside; otherwise a save would
-    /// overwrite history the user may still recover.
+    /// Loads the saved history. On error, starts empty and rethrows; saving stays on only if the bad file was moved aside.
     public func loadHistory() throws {
         hasLoadedHistory = true
         do {
@@ -43,15 +38,13 @@ import Foundation
         }
     }
 
-    /// Opens the application, counts one launch today, prunes old days, then saves if saving is enabled.
-    ///
-    /// Nothing is recorded when opening throws. When saving throws, the new count stays in memory.
-    /// Requires `loadHistory()` to have been called, since saving first would overwrite stored history.
+    /// Opens the app, then records today's launch, prunes old days and saves.
+    /// Nothing is recorded if opening fails; if saving fails the count stays in memory.
     public func launch(_ application: InstalledApplication) async throws {
         precondition(hasLoadedHistory, "LaunchService.loadHistory() must be called before launch")
         try await launcher.open(application)
 
-        // Everything below runs without suspending, so overlapping launches each see the other's count.
+        // No suspension points from here on, so overlapping launches can't lose a count.
         let today = LaunchDay(date: dateProvider.currentDate)
         var updatedHistory = history
         try updatedHistory.add(1, for: application.identity, on: today)
@@ -62,16 +55,14 @@ import Foundation
         try repository.save(history)
     }
 
-    /// Moves history of relocated apps onto their replacements, in memory only.
-    ///
-    /// Does nothing when any folder was skipped, because a missing app may only be unreadable.
-    /// Not saved here; the next launch writes it.
+    /// Carries history over to moved apps, in memory; the next launch saves it.
+    /// Skipped if any folder was unreadable, since a "missing" app may just be hidden there.
     public func reconcile(with snapshot: CatalogSnapshot) {
         guard snapshot.skippedLocations.isEmpty else { return }
         history = history.reconciled(with: snapshot.applications)
     }
 
-    /// Usage scores for the given applications as of the current date.
+    /// Usage scores as of now.
     public func scores(for applications: [InstalledApplication]) -> [ApplicationIdentity: Double] {
         UsageRanking.scores(for: applications, history: history, date: dateProvider.currentDate)
     }
