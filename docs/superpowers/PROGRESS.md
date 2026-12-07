@@ -1,3 +1,57 @@
+# TakeOff: where we stopped (2026-12-07)
+
+**FIRST ON RESUME (order agreed with the user):**
+1. Finish the dormant memory/CPU/leak check (Task 9 item B1, the user's main concern). A read-only sampler was started
+   at 07:2x on 2026-12-07 for one hour (every minute: footprint + CPU; every 10 min: `leaks`), writing to the session
+   scratchpad `memory-samples.log` (may be gone after a reboot; if so, rerun: `footprint <pid>`, `ps -o %cpu= -p <pid>`,
+   `leaks <pid>`). Readings so far: old build after 11 min 52 MB footprint (22 MB icon cache by design, 8 MB
+   CoreAnimation, ~10 MB frameworks), peak 55.6 MB, 0 leaks, 0% CPU; fresh build 30 s after launch 18 MB. Question to
+   answer: does the footprint climb while idle, or level off? Options offered if the user wants it smaller: empty the
+   icon cache on memory pressure (recommended), lower the 24 MB cache cap, free the panel's layers when hidden.
+2. Then apply the menu-window focus fix below (user: "finish this task first, then we can run the fix").
+3. Two cosmetic changes the user asked for (2026-12-07), small, "just implement" once agreed:
+   a. Launcher's bottom-right version label: "TakeOff Launcher v1.0.0" -> "TakeOff v1.0.0". Change only
+      `UserText.Launcher.versionLabel` (use `AppConstants.productName`, not `productLine`); the About window keeps
+      "TakeOff Launcher" (`UserText.About.productLine`). Update the two expectations in `LauncherPanelPartsTests`
+      (lines ~203, ~208) and `ConstantsTests.versionLabelFallsBackToDev` if it pins the text; doc comment too.
+   b. How to Use window: an "About TakeOff" button left of OK. It closes How to Use and opens About. Only the Help
+      window gets this button (user: "only in this sequence"); OK stays the default button on the right. DECIDED by
+      the user ("definitely A"): when How to Use was opened from the launcher's ⓘ, the launcher stays held: About
+      becomes a `LauncherCompanionWindow` and joins `LauncherCompanionCoordinator`, floats above the launcher, and
+      closing it gives the launcher typing back. Open About as a companion BEFORE closing Help, so the hold never
+      drops to zero in between. From the menu bar path, behaviour is as today. The About window keeps the heading
+      "TakeOff Launcher" (only the launcher label changes in 3a). Update README (How to Use window), CLAUDE.md
+      (About is now a companion), HelpText if it mentions About.
+4. Rest of Task 9: checklist `docs/superpowers/plans/2026-12-07-task-9-acceptance.md` (B3 timing dropped by the
+   user). Then the final whole-project review.
+
+**Never launch, quit or relaunch TakeOff yourself** (user, 2026-12-07, angrily): the user starts and stops it.
+Measure and read logs only.
+
+**Menu-window focus bug: REOPENED and ROOT-CAUSED (2026-12-07 07:25, user reproduced it with Finder in front,
+Settings opened behind Finder's window).** Evidence from the system log (no app logging needed; WindowServer's own
+records, `/usr/bin/log show --predicate 'process == "WindowServer" AND subsystem == "com.apple.SkyLight.processes"'`;
+note that `log` in zsh is a builtin, use `/usr/bin/log`):
+- Working open (07:05:37, About, Brave in front): menu releases key focus at .647 (`ReleaseKeyFocusWithID`), then at
+  .745 `SetFrontProcessWithInfo` makes TakeOff frontmost.
+- Failed open (07:25:34, Settings, Finder in front): menu releases at .270, TakeOff's `sendAction:` (the menu item,
+  so `show()` -> `NSApplication.shared.activate()`) at .277, and **no `SetFrontProcessWithInfo` ever follows**; Finder
+  stays frontmost. macOS refused the cooperative activation request (macOS 14+ `activate()` may be declined); the
+  window was ordered front only within the inactive app, hence behind Finder. Why macOS refused is unknown.
+- Earlier logging run (07:05): even when it worked, `NSApp.isActive` was still false 300 ms after `activate()`.
+
+**Agreed fix, NOT YET APPLIED** (in `FocusReturningWindowController.show()`, `Sources/TakeOff/System/`):
+1. After `window.makeKeyAndOrderFront(nil)`, call `window.orderFrontRegardless()` so the window is always visible
+   even when activation is refused (it then needs one click to take typing). This is the certain part.
+2. Also ask for activation again after the menu has fully closed: `DeferredWork.performLater { NSApplication.shared
+   .activate(); window.makeKeyAndOrderFront(nil) }` (the failed action ran 7 ms after the menu released). Unproven;
+   cheap.
+Then: comment explaining why (activation can be refused from a menu bar menu action), `swift build`, `swift test`,
+`./Scripts/build-app.sh` (do NOT launch it), update README/HelpText only if user-visible (it is not), CLAUDE.md
+"Focus and windows" gets a rule: windows shown from the menu bar menu must not rely on `activate()` succeeding.
+Hand check for the user: with Finder or Brave in front, open About / Settings / How to Use from the menu bar menu
+~10 times each; the window must always be visible in front; note whether it takes typing without a click.
+
 # TakeOff: where we stopped (2026-12-06, end of session)
 
 **FIRST ON RESUME:** pick up the menu-window focus bug below (user: "pick this up tomorrow"). Then the roadmap:
