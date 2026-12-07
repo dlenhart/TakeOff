@@ -2,7 +2,8 @@ import AppKit
 
 /// Base for a single window that activates TakeOff when shown and hands focus back when closed.
 /// Template Method: subclasses supply the title and content, and may hook into showing and closing.
-/// The window is built on each show and released after it closes, so a closed window holds no memory.
+/// The window is built on each show and released after it closes, so its views and layers don't stay in memory.
+/// State a subclass keeps in the controller or its model (such as Settings' `SmallIconStore`) does stay.
 @MainActor
 class FocusReturningWindowController: NSObject, NSWindowDelegate {
     private let problems: ProblemReporter
@@ -79,9 +80,11 @@ class FocusReturningWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Shows the window in place of another that is closing, taking over the app focus goes back to.
+    /// The app is kept only if the window appeared.
     func show(handingFocusBackTo application: NSRunningApplication?) {
         show()
-        if let application { previousApplication = application }
+        guard isVisible, let application else { return }
+        previousApplication = application
     }
 
     /// Runs the close hook, calls `onClose`, then hands focus back if `isHandingFocusBackOnClose` was set.

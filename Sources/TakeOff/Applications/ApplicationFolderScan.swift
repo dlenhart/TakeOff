@@ -185,13 +185,24 @@ struct ApplicationFolderScan {
             return
         }
         let resolvedPath = Self.path(of: resolvedURL ?? application.resolvingSymlinksInPath())
-        guard let information = Self.readInformation(at: application),
-              let installed = readApplication(at: application, information: information) else {
+        examinePresentApplication(application, resolvedPath: resolvedPath, at: location, isMissingReported: isMissingReported)
+    }
+
+    /// Lists a present app, reports it if unusable, or leaves it out if `HiddenApplicationRule` hides it.
+    private mutating func examinePresentApplication(
+        _ application: URL, resolvedPath: String, at location: Location, isMissingReported: Bool
+    ) {
+        guard let information = Self.readInformation(at: application) else {
             reportMalformed(application, at: location, resolvedPath: resolvedPath, isMissingReported: isMissingReported)
             return
         }
-        // Left out on purpose, so not reported as a problem.
-        guard !HiddenApplicationRule.isHidden(name: installed.name, information: information) else { return }
+        // Checked before validity: hidden apps are left out on purpose, so even a broken one isn't reported.
+        let name = applicationName(at: application)
+        guard !HiddenApplicationRule.isHidden(name: name, information: information) else { return }
+        guard let installed = readApplication(at: application, name: name, information: information) else {
+            reportMalformed(application, at: location, resolvedPath: resolvedPath, isMissingReported: isMissingReported)
+            return
+        }
         add(application, as: .application(installed), at: location, resolvedPath: resolvedPath)
     }
 
@@ -221,13 +232,18 @@ struct ApplicationFolderScan {
         CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any]
     }
 
-    /// The app at `url`, or nil without an identity or name.
-    private func readApplication(at url: URL, information: [String: Any]) -> InstalledApplication? {
-        let path = Self.path(of: url)
-        guard let bundleIdentifier = identifier(from: information, applicationPath: path, applicationURL: url) else { return nil }
-        var name = displayName(path)
+    /// The name shown for the app at `url`, without a trailing ".app".
+    private func applicationName(at url: URL) -> String {
+        var name = displayName(Self.path(of: url))
         let applicationSuffix = "." + AppConstants.Bundles.applicationExtension
         if name.lowercased().hasSuffix(applicationSuffix) { name.removeLast(applicationSuffix.count) }
+        return name
+    }
+
+    /// The app at `url` named `name`, or nil without an identity or name.
+    private func readApplication(at url: URL, name: String, information: [String: Any]) -> InstalledApplication? {
+        let path = Self.path(of: url)
+        guard let bundleIdentifier = identifier(from: information, applicationPath: path, applicationURL: url) else { return nil }
         guard !name.isEmpty else { return nil }
         return InstalledApplication(identity: ApplicationIdentity(bundleIdentifier: bundleIdentifier, path: path), name: name)
     }

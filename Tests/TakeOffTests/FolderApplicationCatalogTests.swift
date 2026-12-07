@@ -47,6 +47,16 @@ struct FolderApplicationCatalogTests {
         #expect(snapshot.skippedLocations.isEmpty)
     }
 
+    @Test func aBrokenUninstallerIsLeftOutWithoutBeingReportedAsMalformed() async throws {
+        let tree = try TemporaryDirectory()
+        defer { tree.remove() }
+        try tree.makeApplication("Root/Uninstall Broken.app", bundleIdentifier: nil)
+        try tree.makeApplication("Root/Broken.app", bundleIdentifier: nil)
+        let snapshot = try await scan(tree)
+        #expect(snapshot.applications.isEmpty)
+        #expect(snapshot.malformedBundles == [tree.path("Root/Broken.app")])
+    }
+
     @Test func doesNotSearchBelowThreeLevels() async throws {
         let tree = try TemporaryDirectory()
         defer { tree.remove() }

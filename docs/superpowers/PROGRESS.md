@@ -7,7 +7,11 @@ below if lost). Uncommitted. Deviation from plan: `SmallIconStore` did not need 
 `SettingsWindowModel`, which the `SettingsWindow` controller owns for the whole run, so it survives the released
 window. New files: `Applications/HiddenApplicationRule.swift`, `System/MemoryPressureMonitor.swift`,
 `Tests/TakeOffTests/HiddenApplicationRuleTests.swift`. About now opens from the menu through the coordinator too
-(floats above a held launcher). Memory re-measure (after c + d) is still to do with the user.**
+(floats above a held launcher). Memory re-measured: 50 MB (was 78), flat for 30 min idle, CPU 0%; `leaks` reports 2 leaks / 112 bytes, constant
+(was 0 before; source unknown). User hand checks 2-6 PASSED (2026-12-07); check 1 (focus fix from the menu) PASSED too
+(user: "seems to be working"); Task 9 A1 PASSED (user, 2026-12-07). The faded launcher in the check-6 screenshot was the README screenshot on the GitHub page behind it,
+not a bug. Task 9 PAUSED by the user ("hold onto these last test steps"); left: A6 (optional), A7, A8, A9, A13+A14,
+A15 (A2's "another Space" not tried; counted done). Results so far are in the checklist.**
 1. Apply the menu-window focus fix (section below). User: finish the memory check first (done), then the fix.
 2. The user's improvements list (2026-12-07), "just implement" once agreed; all decisions below are made:
    a. Launcher's bottom-right version label: "TakeOff Launcher v1.0.0" -> "TakeOff v1.0.0". Change only
@@ -48,6 +52,23 @@ window. New files: `Applications/HiddenApplicationRule.swift`, `System/MemoryPre
       a manual "Hidden apps" picker in Settings reusing the top-apps picker.
 3. Rest of Task 9, run once on the finished build AFTER all improvements (user, 2026-12-07): A1-A15 in the checklist `docs/superpowers/plans/2026-12-07-task-9-acceptance.md` (B3 timing dropped by the
    user; B1 result recorded; re-measure memory after 2c/2d). Then the final whole-project review.
+
+**Final review + security review (2026-12-07): DONE, fixes applied, 528 tests pass, app rebuilt (not launched).**
+Code review (skill, high, Sources/) found 6: FIXED (1) after `releaseIcons` look-ahead never resumed ->
+`IconCache.prepareAgainIfReleased()` on each summon; (2) `replace` closed Help even if About failed to appear ->
+Help stays, About leaves the hold; (3) `replace` overwrote the handback app of an About already held for the launcher;
+(5) broken hidden apps were still reported as malformed -> hide check now runs before validity; (6) doc comment
+reworded. LEFT by agreement: (4) "uninstall" substring also hides apps like "App Cleaner & Uninstaller" (user's chosen
+rule; revisit with the Hidden apps picker, which could offer "show anyway"). Also LEFT, known issue: the deactivation
+wait in `FocusHandback.handFocusBackAndAwaitDeactivation` has no timeout (never observed; fixing it would mean
+retesting focus). User retest for this batch: start the new build, repeat checks 3 and 4 (About button from the
+launcher and from the menu). Then remaining Task 9 steps (A6-A9, A13-A15), then the user signs the app.
+Earlier note: Security
+review done: no serious issues. User decisions: (S1) hardened runtime / proper signing: the user handles signing
+LAST, themselves; (S2) add `O_NOFOLLOW` to the lock file `open` in `InstanceLock.acquire`: DO IT, batched with the
+code-review fixes (DONE: `O_NOFOLLOW` added; a link there now fails fast with the "could not start" alert, test
+added). Still-open older minor: the deactivation wait in `FocusHandback.handFocusBackAndAwaitDeactivation`
+has no timeout.
 
 **Later improvement (user wants it, not scheduled; come back after Task 9 / the final review):** a "Hidden apps" picker
 in Settings (2e option 4): the user ticks any app to hide it from TakeOff, reusing the top-apps picker sheet (Filter,

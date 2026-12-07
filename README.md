@@ -12,8 +12,6 @@ Your most-used apps (or the ones you choose) sit in the middle.
   <img src="Resources/AppScreenShot-1.png" alt="The TakeOff launcher: a row of app icons with Calendar in the middle and a filter field below">
 </p>
 
-© 2026 Drew D. Lenhart, **dd/l software**.
-
 ## Requirements
 
 - macOS 26 or later
@@ -151,3 +149,7 @@ apps are never listed. New or removed apps are picked up on their own; if one is
 - **Focus spike:** `Spikes/FocusSpike.swift` is the experiment that proved the panel's focus handling before the app
   was built. Run it with
   `swiftc Spikes/FocusSpike.swift -o "$TMPDIR/focus-spike" && "$TMPDIR/focus-spike"` (quit with Ctrl+C).
+
+---
+
+© 2026 Drew D. Lenhart, **dd/l software**.

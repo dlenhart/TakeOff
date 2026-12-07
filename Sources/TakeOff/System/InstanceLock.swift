@@ -20,7 +20,8 @@ final class InstanceLock {
     func acquire() throws -> Bool {
         if fileDescriptor != nil { return true }
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let openedDescriptor = open(fileURL.path(percentEncoded: false), O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        // O_NOFOLLOW: a link planted at the lock path would make us open (and lock) its target instead.
+        let openedDescriptor = open(fileURL.path(percentEncoded: false), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard openedDescriptor >= 0 else { throw POSIXError.fromCode() }
         guard flock(openedDescriptor, LOCK_EX | LOCK_NB) == 0 else {
             let lockError = errno

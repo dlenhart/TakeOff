@@ -11,26 +11,26 @@ checks 1 to 8 (2026-12-01).
 
 **A1. Typing returns where you left off.** In TextEdit type `one`, press ⇧⌘Space, type `two`, press Esc twice, type
 `three` without clicking. Pass: TextEdit shows `onethree`.
-Result:
+Result: PASS (user, 2026-12-07: opened the launcher, pressed Esc, typing returned to the previous window).
 
 **A2. Same over other surroundings.** Repeat A1 (a) with TextEdit full screen, (b) on your second display (pointer
 there), (c) on another Space. Pass: the panel appears on the pointer's display without switching Space, and the
 text lands in TextEdit each time.
-Result:
+Result: PASS over a full-screen app (incl. Settings, How to Use, About over it) and on the second display (user, 2026-12-07); another Space not reported.
 
 **A3. Scrolling.** With an empty search: two-finger swipe sideways, then flick and lift; while it is still coasting,
 press Tab. Then use a wheel mouse if you have one (one notch = one app). Pass: smooth motion; Tab during the coast
 stops it and moves exactly one app; the centre app ends aligned.
-Result:
+Result: PASS (user, 2026-12-07: Tab, arrows and Shift+Tab move correctly; swiping "perfect").
 
 **A4. Open an app in every state.** Using Return or a click, open Safari when it is (a) not running, (b) running
 behind another window, (c) hidden (⌘H), (d) minimised (⌘M). Pass: Safari comes forward with a window each time.
-Result:
+Result: PASS (user, 2026-12-07).
 
 **A5. The `~/Applications` apps.** Search for and open BioShock Remastered, Indiana Jones and the Fate of Atlantis and
 Mothmen 1966 Demo (the `path:` apps never checked). Pass: each is listed with its icon and launches. (You can quit
 each as soon as it starts.)
-Result:
+Result: PASS (user, 2026-12-07: all three listed; BioShock launches, via Steam as expected).
 
 **A6. Input method.** Add a composing input method (System Settings > Keyboard > Input Sources, e.g. Japanese
 Romaji). In the search field type `sa` and watch the underlined composing text, then commit it. Pass: nothing
@@ -55,15 +55,15 @@ Result:
 
 **A10. Dismiss by clicking away.** Open the panel and click (a) the desktop, (b) another app's window, (c) the Dock.
 Pass: the panel closes each time, and the clicked thing gets the click.
-Result:
+Result: PASS (user, 2026-12-07: desktop, another window and the Dock all close it).
 
 **A11. Menu bar icon.** Click it: the panel opens. Click it again: it closes and stays closed (no flash). Do the
 close click five times quickly in a row. Right-click and Control-click: the menu appears. Pass: as described.
-Result:
+Result: PASS (user, 2026-12-07: opens and closes, quick close clicks fine, "working how i like it").
 
 **A12. Rapid icon clicks.** Open the panel and click an app icon several times quickly. Pass: the app opens once
 (or comes forward), the panel closes and stays closed, no second panel.
-Result:
+Result: PASS (user, 2026-12-07: rapid clicks open the app once, nothing odd).
 
 **A13. Broken history file (D10).** Quit TakeOff. In Terminal:
 
@@ -94,6 +94,9 @@ find TakeOff: % CPU and Memory columns; also the CPU tab's "Idle Wake Ups". Pass
 wake ups, memory under 60 MB. Record the numbers.
 Result: CPU PASS (0.0% idle). Leaks PASS (0 in 6 checks over an hour). Memory FAIL: flat while idle, but steps up
 with use to 78 MB (target 60) because closed windows are kept; fix agreed, see PROGRESS.md item 1. Re-measure after it.
+Re-measured 2026-12-07 after the memory fix (2c + 2d): 50 MB footprint, perfectly flat for 30 min idle (09:32-10:02),
+CPU 0.0% throughout; memory PASS. `leaks`: 2 leaks / 112 bytes, constant across 4 checks (not growing; source not
+yet identified, needs a run started with MallocStackLogging=1).
 
 **B2. Scrolling frames.** Instruments > Animation Hitches template, target TakeOff, record while swiping and
 flicking for ~10 s. Pass: no hitches (or only ones you can't see). Record the hitch count.

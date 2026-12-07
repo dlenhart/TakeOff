@@ -30,7 +30,13 @@ struct LauncherCompanionCoordinatorTests {
         var takenOverApplications: [NSRunningApplication?] = []
         var eventLog: EventLog?
         var name = ""
-        func show() { showCount += 1; isVisible = true; eventLog?.events.append("show \(name)") }
+        /// Set to make `show()` fail to appear, as the real window does with no screen.
+        var isFailingToShow = false
+        func show() {
+            showCount += 1
+            eventLog?.events.append("show \(name)")
+            if !isFailingToShow { isVisible = true }
+        }
         func show(handingFocusBackTo application: NSRunningApplication?) {
             show()
             takenOverApplications.append(application)
@@ -410,5 +416,40 @@ extension LauncherCompanionCoordinatorTests {
         parts.helpWindow.isVisible = true
         parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
         #expect(parts.aboutWindow.isFloatingAboveLauncher)
+    }
+
+    @Test func aboutThatFailsToAppearFromLauncherHelpLeavesHelpOpenAndDropsAboutFromTheHold() throws {
+        let parts = partsWithNamedWindows()
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        parts.aboutWindow.isFailingToShow = true
+        parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
+        #expect(parts.helpWindow.closeCount == 0)
+        #expect(parts.launcher.isHeldOpen)
+        #expect(!parts.aboutWindow.isFloatingAboveLauncher)
+        #expect(parts.aboutWindow.isHandingFocusBackOnClose)
+        // Help is now the only window holding the launcher: closing it hands focus back.
+        let closeHelp = try #require(parts.helpWindow.onClose)
+        closeHelp(application)
+        #expect(parts.handedBackTo.count == 1)
+    }
+
+    @Test func aboutThatFailsToAppearFromMenuHelpLeavesHelpOpen() {
+        let parts = partsWithNamedWindows()
+        parts.helpWindow.isVisible = true
+        parts.aboutWindow.isFailingToShow = true
+        parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
+        #expect(parts.helpWindow.closeCount == 0)
+        #expect(parts.helpWindow.isHandingFocusBackOnClose)
+    }
+
+    @Test func aboutAlreadyHeldForTheLauncherKeepsItsAppWhenMenuHelpSwapsToIt() {
+        let parts = partsWithNamedWindows()
+        parts.coordinator.openFromLauncher(parts.aboutWindow)
+        parts.helpWindow.isVisible = true
+        parts.helpWindow.previousApplication = application
+        parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
+        #expect(parts.aboutWindow.takenOverApplications.isEmpty)
+        #expect(parts.aboutWindow.showCount == 2)
+        #expect(parts.helpWindow.closeCount == 1)
     }
 }

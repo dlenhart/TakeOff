@@ -153,6 +153,21 @@ struct IconCacheTests {
         #expect(!cache.holdsIcon(for: identity("a")))
     }
 
+    @Test func prepareAgainIfReleasedPreparesTheLastListAgainOnlyAfterARelease() async throws {
+        let recorder = try DecodeRecorder()
+        let cache = makeCache(recorder)
+        cache.prepare(applications(["a", "b"]))
+        try await settle(cache)
+        cache.prepareAgainIfReleased()
+        try await settle(cache)
+        #expect(recorder.decodedPaths == ["a", "b"].map(path))
+        cache.releaseIcons()
+        cache.prepareAgainIfReleased()
+        try await settle(cache)
+        #expect(cache.holdsIcon(for: identity("a")) && cache.holdsIcon(for: identity("b")))
+        #expect(recorder.decodedPaths == ["a", "b", "a", "b"].map(path))
+    }
+
     @Test func prepareDecodesInTheGivenOrder() async throws {
         let recorder = try DecodeRecorder()
         let cache = makeCache(recorder)

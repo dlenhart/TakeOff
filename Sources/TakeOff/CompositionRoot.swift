@@ -104,7 +104,7 @@ final class CompositionRoot {
         }
     }
 
-    /// Gives the decoded icons back when macOS is short of memory; they load again when next shown.
+    /// Gives the decoded icons back when macOS is short of memory; they're prepared again on the next summon.
     func watchMemoryPressure() {
         memoryPressureMonitor = MemoryPressureMonitor { [weak self] in self?.icons.releaseIcons() }
     }
@@ -155,7 +155,11 @@ final class CompositionRoot {
         // Evaluated lazily, after `start` has made the settings.
         presenter.prioritizedIdentities = { [weak self] in self?.settings.prioritizedIdentities(in: $0) ?? [] }
         settings.onTopAppsChange = { [weak self] in self?.presenter.rankingDidChange() }
-        presenter.onShow = { [weak panel] in panel?.show($0) }
+        let icons = icons
+        presenter.onShow = { [weak panel] in
+            icons.prepareAgainIfReleased()
+            panel?.show($0)
+        }
         presenter.onUpdate = { [weak panel] in panel?.update($0, isAnimated: $1) }
         presenter.onHide = { [weak panel, weak companionCoordinator] in
             panel?.hide()

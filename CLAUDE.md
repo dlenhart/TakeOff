@@ -80,7 +80,8 @@ Ports and Adapters in two modules (ADR 0001):
   The launcher stays held open until every companion opened from it closes; windows opened from the menu bar float
   above a held launcher without joining the hold. A new companion window must conform to `LauncherCompanionWindow` and join this coordinator.
   How to Use's About button uses `replace(_:with:)`: from the launcher, About joins the hold before Help closes (the
-  hold never drops to zero); from the menu, About takes over Help's app to hand focus back to.
+  hold never drops to zero); from the menu, About takes over Help's app to hand focus back to. If About can't appear
+  (no screen), Help stays open and About leaves the hold.
 - Windows shown from the menu bar menu must not rely on `activate()` succeeding: macOS can refuse it while the menu
   closes (seen in WindowServer's log: no `SetFrontProcessWithInfo` after the menu action), which left the window
   behind the front app. `FocusReturningWindowController.show()` also calls `orderFrontRegardless()` and asks to
@@ -99,7 +100,9 @@ Ports and Adapters in two modules (ADR 0001):
   icon named). Settings picker icons use `SmallIconStore`, never `IconCache`.
 - The Composition Root ranks the catalog, then calls `icons.prepare` in ranked order; `CatalogMonitor` does not know
   about icons (R25).
-- On memory pressure the Composition Root calls `icons.releaseIcons()`; icons load again on demand when next shown.
+- On memory pressure the Composition Root calls `icons.releaseIcons()`; the next summon calls
+  `icons.prepareAgainIfReleased()`, which prepares the last ranked list again (otherwise look-ahead would stay off
+  until the next rescan).
 
 **Core**
 - `LauncherSession.motion` is `private(set)`; call `session.step(...)` and friends, not `session.motion...` (R13).

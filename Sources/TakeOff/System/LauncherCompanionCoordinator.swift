@@ -61,18 +61,43 @@ final class LauncherCompanionCoordinator {
 
     /// Swaps one window for another (How to Use's About button). From the launcher, the new window joins the hold
     /// before the old one closes, so the launcher never sees zero windows. From the menu, the new window takes over
-    /// handing focus back to the app the user came from.
+    /// handing focus back to the app the user came from. If the new window can't appear, the old one stays open.
     func replace(_ closingWindow: LauncherCompanionWindow, with openingWindow: LauncherCompanionWindow) {
-        if windowsOpenedFromLauncher.contains(ObjectIdentifier(closingWindow)) {
-            openFromLauncher(openingWindow)
-            closingWindow.close()
+        if isHeldForLauncher(closingWindow) {
+            replaceHeldWindow(closingWindow, with: openingWindow)
+            return
+        }
+        showInPlaceOfMenuWindow(openingWindow, closingWindow: closingWindow)
+        guard openingWindow.isVisible else { return }
+        // The opening window hands focus back now.
+        closingWindow.isHandingFocusBackOnClose = false
+        closingWindow.close()
+        closingWindow.isHandingFocusBackOnClose = true
+    }
+
+    private func isHeldForLauncher(_ window: LauncherCompanionWindow) -> Bool {
+        windowsOpenedFromLauncher.contains(ObjectIdentifier(window))
+    }
+
+    private func replaceHeldWindow(_ closingWindow: LauncherCompanionWindow, with openingWindow: LauncherCompanionWindow) {
+        openFromLauncher(openingWindow)
+        guard openingWindow.isVisible else {
+            // It never appeared, so it must not keep the launcher held; the closing window still does.
+            windowsOpenedFromLauncher.remove(ObjectIdentifier(openingWindow))
+            resetToOrdinaryWindow(openingWindow)
+            return
+        }
+        closingWindow.close()
+    }
+
+    private func showInPlaceOfMenuWindow(_ openingWindow: LauncherCompanionWindow, closingWindow: LauncherCompanionWindow) {
+        // Already held for the launcher: the coordinator hands focus back, so leave its app alone.
+        if isHeldForLauncher(openingWindow) {
+            openingWindow.show()
             return
         }
         if launcher.isHeldOpen { openingWindow.isFloatingAboveLauncher = true }
         openingWindow.show(handingFocusBackTo: closingWindow.previousApplication)
-        closingWindow.isHandingFocusBackOnClose = false
-        closingWindow.close()
-        closingWindow.isHandingFocusBackOnClose = true
     }
 
     /// The launcher closed; any open windows become ordinary.

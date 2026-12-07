@@ -36,6 +36,18 @@ struct SecondCopyGuardTests {
         #expect(try lock.acquire())
     }
 
+    @Test func aLinkAtTheLockPathIsRefusedAndItsTargetLeftAlone() throws {
+        let folder = makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appending(path: "target.txt")
+        try Data("keep".utf8).write(to: target)
+        let lockURL = folder.appending(path: "TakeOff.lock")
+        try FileManager.default.createSymbolicLink(at: lockURL, withDestinationURL: target)
+        #expect(throws: POSIXError.self) { try InstanceLock(fileURL: lockURL).acquire() }
+        #expect(try Data(contentsOf: target) == Data("keep".utf8))
+    }
+
     @Test func aLockFileThatCannotBeCreatedThrows() throws {
         let folder = makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

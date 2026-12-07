@@ -53,6 +53,9 @@ final class IconCache {
     private var failedIdentities: Set<ApplicationIdentity> = []
     private var refusedIdentities: Set<ApplicationIdentity> = []
     private var drainTask: Task<Void, Never>?
+    /// The last list given to `prepare`, kept so it can be prepared again after `releaseIcons`.
+    private var lastPreparedApplications: [InstalledApplication] = []
+    private var isReleased = false
 
     /// Whether a decode is queued or running.
     var isBusy: Bool { drainTask != nil }
@@ -88,6 +91,8 @@ final class IconCache {
     /// Queues icons for `applications` in order, as many new ones as fit. Held icons are re-checked against disk,
     /// unlisted apps' icons are dropped, and past failures get another try.
     func prepare(_ applications: [InstalledApplication]) {
+        lastPreparedApplications = applications
+        isReleased = false
         let identities = Self.uniqueIdentities(of: applications)
         let wantedIdentities = Set(identities)
         forgetIcons(notIn: wantedIdentities)
@@ -98,12 +103,20 @@ final class IconCache {
         startDrainingIfNeeded()
     }
 
-    /// Drops every decoded icon and stops preparing more, to give memory back under pressure. Icons asked for later
-    /// load again on demand; icons already asked for and still loading are kept.
+    /// Drops every decoded icon and stops preparing more, to give memory back under pressure. Icons asked for
+    /// meanwhile load on demand; icons already asked for and still loading are kept. Call
+    /// `prepareAgainIfReleased` when icons are about to be shown.
     func releaseIcons() {
         for identity in Array(icons.keys) { removeIcon(for: identity) }
         queue.replacePrepared(with: [])
         if inFlight?.isOnDemand == false { inFlight?.isDiscarded = true }
+        isReleased = true
+    }
+
+    /// After `releaseIcons`, prepares the last list again so icons are ready ahead of use; otherwise does nothing.
+    func prepareAgainIfReleased() {
+        guard isReleased else { return }
+        prepare(lastPreparedApplications)
     }
 
     /// Returns when decoding is done. For tests.
