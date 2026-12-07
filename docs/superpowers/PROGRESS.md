@@ -1,6 +1,11 @@
 # TakeOff: where we stopped (2026-12-07)
 
 **FIRST ON RESUME (order agreed with the user):**
+**LATEST 2026-12-07: final code review + security review DONE. Fix batch (review items 1, 2, 3, 5, 6 and S2
+`O_NOFOLLOW`) applied, 528 tests pass, committed by the user (a5ec660). User retested checks 3 and 4: PASS
+("everything works as expected"). A8 PASSED (user). NEXT: the paused Task 9 steps (A7, A9, A13+A14, A15; A6 skipped by the user), Task 9 part D
+(overview.md) DONE; then the user signs the app (hardened runtime) themselves.
+Later: Hidden apps picker; the 2-leak / 112-byte investigation (needs MallocStackLogging=1).**
 **STATUS 2026-12-07: items 1 and 2 (a-e) are IMPLEMENTED, 522 tests pass (9 new), build clean, build/TakeOff.app
 rebuilt (not launched). Awaiting the user's hand checks (listed in the session reply; repeat them from the items
 below if lost). Uncommitted. Deviation from plan: `SmallIconStore` did not need moving; it lives in

@@ -36,7 +36,7 @@ Result: PASS (user, 2026-12-07: all three listed; BioShock launches, via Steam a
 Romaji). In the search field type `sa` and watch the underlined composing text, then commit it. Pass: nothing
 crashes; filtering happens on committed text (note whether it also filters while composing; either is acceptable,
 just record it). Remove the input source afterwards if you don't use it.
-Result:
+Result: SKIPPED (user, 2026-12-07: not testing with a composing input method).
 
 **A7. Reduce Motion.** System Settings > Accessibility > Display > Reduce motion on; repeat A3. Pass: the panel
 appears without its open animation and the hover highlight appears without fading; swiping and Tab still work.
@@ -46,7 +46,7 @@ Result:
 **A8. Shortcut recorder.** Settings > Shortcut: record Ctrl+Opt+K. Pass: Ctrl+Opt+K opens the panel and ⇧⌘Space no
 longer does. Then try Shift+K alone: refused with a message. Then record a shortcut another app uses (e.g. ⌘Space
 if Spotlight still owns it): note what happens. Finally restore ⇧⌘Space and confirm it works.
-Result:
+Result: PASS (user, 2026-12-07: recorded a couple of combinations, then restored ⇧⌘Space; works great). Shift-alone refusal not separately reported.
 
 **A9. No permission prompts.** Throughout everything here, watch for any macOS privacy prompt (Accessibility, Input
 Monitoring, Files and Folders, Automation). Also check System Settings > Privacy & Security > Accessibility and
@@ -119,3 +119,4 @@ Update `docs/architecture/overview.md`: measured numbers; open questions 1 to 3 
 5; the diagram for R25 (Composition Root ranks, then prepares icons); the rulings; the Launcher folder's size; remove
 the "press it now to test" line (that Settings feature was removed). Then update README if numbers are quoted, and
 PROGRESS.md.
+Result: DONE (2026-12-07). README quotes no numbers, so it needed no change.

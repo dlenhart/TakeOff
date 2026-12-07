@@ -51,6 +51,8 @@ centered carousel over any window. Tab, arrows, horizontal scrolling, and typing
 5. **Honest:** every failure the app can detect is visible, and unreadable history is never overwritten.
 6. **Light:** while hidden, no timers, polling, or drawing, 0% CPU when nothing changes on disk, and
    under 60 MB of memory. The user asked for "very light"; these numbers are proposals to measure.
+   Measured 2026-12-07 (Task 9): 0.0% CPU and a flat 50 MB footprint over 30 minutes idle, after opening every
+   window. Instant (1) was not measured: the user judged speed by feel. Fluid (2) was judged by hand ("perfect").
 
 ## Findings that shaped the design
 
@@ -64,6 +66,15 @@ Read from the installed SDK (26.5) and this Mac's application folders.
 - **Finder lives in `/System/Library/CoreServices`,** beside over 100 internal helpers. It is added
   explicitly and the folder is not scanned.
 - **Duplicate bundle IDs are real:** one ID occurs twice on this Mac.
+
+Found during implementation:
+
+- **`activate()` can be refused.** On macOS 14 and later it is a request. From a menu bar menu action, while the
+  menu closes, macOS sometimes ignores it (WindowServer logs no `SetFrontProcessWithInfo`), so a window shown that
+  way also needs `orderFrontRegardless()`.
+- **Kept windows cost memory.** Hidden Settings, Help and About windows held about 25 MB of layers and image
+  buffers, so windows are built on each show and released after close.
+- **Uninstallers and background helpers sit in nested folders** (Adobe, Topaz). They are hidden from the list.
 
 ## Behavior
 
@@ -98,6 +109,14 @@ open. The process stays resident to hear the shortcut. A failed launch is report
 **Settings.** The menu bar item's secondary menu leads to the shortcut, launch at login (off by default), current problems,
 and Quit. Initial shortcut: Cmd+Shift+Space. Shortcuts are one key plus Cmd, Control, or Option.
 
+**Companion windows.** Settings, How to Use and About open above the launcher. Opened from the launcher (gear,
+ⓘ, or How to Use's About button), they hold it open until the last one closes, then give it typing back; opened
+from the menu bar, they float above a held launcher without joining the hold, and closing them returns focus to
+the app the user came from.
+
+**Listed apps.** Apps whose name contains "uninstall", or whose Info.plist sets `LSBackgroundOnly`, are left out,
+search included. Apps inside other apps' bundles are never listed.
+
 ## Modules
 
 ### `TakeOffCore`: Swift package, Foundation only
@@ -122,7 +141,9 @@ and Quit. Initial shortcut: Cmd+Shift+Space. Shortcuts are one key plus Cmd, Con
 | `LauncherPanel` | Draws the carousel and search field in a non-activating AppKit panel |
 | `FolderApplicationCatalog` | Reads installed apps from the known folders |
 | `CatalogMonitor` | Keeps the in-memory catalog current |
-| `IconCache` | Supplies decoded icons |
+| `IconCache` | Supplies decoded icons; empties itself under memory pressure |
+| `HiddenApplicationRule` | Decides which scanned apps are left out |
+| `MemoryPressureMonitor` | Reports macOS memory-pressure warnings |
 | `WorkspaceApplicationLauncher` | Opens apps through `NSWorkspace` |
 | `JsonLaunchHistoryRepository` | Persists launch history |
 | `SystemDateProvider` | Reads the system clock |
@@ -130,8 +151,16 @@ and Quit. Initial shortcut: Cmd+Shift+Space. Shortcuts are one key plus Cmd, Con
 | `MenuBarItem` | Offers a click to summon, with a secondary menu |
 | `OutsideClickMonitor` | Reports clicks outside the panel while it is open |
 | `Settings` | Owns user preferences |
+| `SettingsWindow`, `HelpWindow`, `AboutWindow` | Companion windows, built on each show and released on close |
+| `FocusReturningWindowController` | Base for the companion windows: shows, floats, and hands focus back |
+| `LauncherCompanionCoordinator` | Keeps the launcher held while companion windows opened from it are open |
+| `SmallIconStore` | Picker icons for Settings, kept for the whole run |
 | `ProblemReporter` | Shows failures to the user |
 | `CompositionRoot` | Wires everything at startup |
+
+The modules are grouped in folders: `Applications/`, `History/`, `Launcher/`, `System/`, `Appearance/` and `Constants/`. The
+`Launcher/` folder grew from the planned 5 files to 15 (geometry, scroll input and phase decisions, key commands,
+screen selection, settle timer and others split out to keep each type small).
 
 ## Dependencies
 
@@ -151,7 +180,6 @@ graph TD
   Presenter --> Outside[OutsideClickMonitor]
   Panel --> Icons[IconCache]
   Monitor --> Ports
-  Monitor --> Icons
   Monitor --> Problems
   Settings --> Shortcut[GlobalShortcut]
   Settings --> Problems
@@ -174,6 +202,11 @@ graph TD
     Ports --> History
   end
 ```
+
+`CatalogMonitor` does not know about icons (R25): the Composition Root receives each snapshot, ranks it, then calls
+`IconCache.prepare` in ranked order, because only ranked order lets the top apps' icons load first. The companion
+windows, `LauncherCompanionCoordinator`, `HiddenApplicationRule` and `MemoryPressureMonitor` are left out of the
+diagram; the Composition Root wires them.
 
 `TakeOffCore` never imports AppKit or Carbon. The shortcut callback reaches the presenter through a
 closure supplied by `CompositionRoot`; view updates reach the panel the same way, so there are no cycles.
@@ -229,6 +262,8 @@ Saves are synchronous after the panel hides; the file is small. Writes are atomi
 | Service Layer | `LaunchService` | Honest: record only after success | One type | Logic in the presenter |
 | Model-View-Presenter | Panel and presenter | Look is likely to change; Testable | One mediator | Logic in the view |
 | Composition Root | Startup | Testable: dependencies are passed in | One wiring file | Singletons |
+| Mediator | `LauncherCompanionCoordinator` | Several windows decide together when the launcher may close | One type | Each window tracking the others |
+| Template Method | `FocusReturningWindowController` | Settings, Help and About share showing, floating and focus hand-back | One base class | Copying the logic three times |
 
 Left out: Strategy for ranking and matching (one variant each), Observer or event bus (closures
 suffice), and Unit of Work (one aggregate, one file).
@@ -239,11 +274,11 @@ suffice), and Unit of Work (one aggregate, one file).
 
 | Scenario | Result on paper |
 |---|---|
-| Instant | Pass: catalog, history, icons, and panel are already in memory. Must be measured |
-| Fluid | Pass: one position updates layer transforms for at most nine icons. Must be measured |
-| Unobtrusive | Pass on documented APIs; focus return over full-screen apps must be verified by hand |
+| Instant | Pass: catalog, history, icons, and panel are already in memory. Not measured (user's choice); feels instant |
+| Fluid | Pass: one position updates layer transforms for at most nine icons. Judged by hand: smooth |
+| Unobtrusive | Pass: focus return verified by hand, including over full-screen apps and on a second display |
 | Testable | Pass: core behavior needs only fakes for four ports |
-| Light | Pass on paper: only the shortcut, menu bar item, and folder notifications stay active. Must be measured |
+| Light | Pass: measured 0.0% CPU and 50 MB idle (2026-12-07), after windows were released on close |
 | Honest | Pass, except non-exclusive shortcut collisions, which macOS does not report |
 
 ### Likely changes
@@ -256,14 +291,14 @@ suffice), and Unit of Work (one aggregate, one file).
 | Slot order | `SlotArrangement` |
 | Match rules | `NameMatcher` |
 | Another app location | `FolderApplicationCatalog` |
-| Hidden or pinned apps | `Settings`, `LauncherSession` |
+| Hidden or pinned apps | `Settings`, `LauncherSession` (pinned shipped as chosen top apps; hidden is automatic via `HiddenApplicationRule`, a picker is a planned extension) |
 
 ### Failures
 
 | Failure | Surfaces in | User sees |
 |---|---|---|
 | Shortcut registration fails | `GlobalShortcut` | Alert; menu bar warning; old shortcut kept if there was one |
-| Shortcut silently shared with another app | Not detectable | The settings screen offers "press it now to test" |
+| Shortcut silently shared with another app | Not detectable | Settings and the README tell the user to try the new shortcut after recording it |
 | Scan slow at startup | `CatalogMonitor` | "Loading apps" in the panel |
 | One folder unreadable | Catalog | Other apps, plus a menu bar warning naming it. A folder that does not exist is normal |
 | Whole scan fails | `CatalogMonitor` | Previous list and an alert, or an error panel if there is none |
@@ -272,6 +307,8 @@ suffice), and Unit of Work (one aggregate, one file).
 | App removed since the scan | Launcher | Alert naming it; rescan; nothing recorded |
 | macOS refuses or delays a launch | Launcher | Alert on refusal; a slow launch just opens late, as from the Dock |
 | Icon unavailable | `IconCache` | Generic icon |
+| Memory pressure | `IconCache` | Icons are dropped and load again on the next summon |
+| macOS refuses to activate TakeOff | Companion windows | Window still comes to the front; it may need a click to take typing |
 | History unreadable | Repository | File renamed with a timestamp, alert gives its path, ordering restarts. If the rename fails, saving is disabled |
 | History from a newer version | Repository | Alert; file untouched; saving disabled this run |
 | History cannot be saved | Repository | Alert once, menu bar warning until a save succeeds; counts kept in memory |
@@ -324,21 +361,42 @@ Tests are written after implementation.
 6. Turn on Reduce Motion and repeat step 3.
 7. Change the shortcut, including to one another app uses.
 8. Confirm macOS never asks for a privacy permission.
-9. Measure shortcut-to-panel time and scrolling frames in Instruments.
+9. Measure shortcut-to-panel time and scrolling frames in Instruments (dropped by the user in Task 9; judged by feel).
 10. Dismiss by clicking the desktop, another window, and the Dock.
 11. Click the menu bar icon to summon, again to dismiss, and right-click for the menu.
 12. Leave TakeOff hidden and check CPU and memory in Activity Monitor.
 
+Task 9's checklist, with every result, is `docs/superpowers/plans/2026-12-07-task-9-acceptance.md`.
+
 ## Open questions
 
-Resolve the first three with a short spike before other implementation:
+All answered. The first three were resolved with the focus spike (`Spikes/FocusSpike.swift`) before other
+implementation and confirmed by hand in Task 9:
 
 1. Does a non-activating panel take typing and return focus correctly over full-screen apps on macOS 26?
-2. Does `NSWorkspace` reliably bring an app forward when TakeOff itself was never active?
+   **Yes.**
+2. Does `NSWorkspace` reliably bring an app forward when TakeOff itself was never active? **Yes.**
 3. Do a mouse-only global monitor and loss of key status catch every outside click, desktop included,
    without a permission, and without a menu bar click dismissing and then instantly re-summoning?
-4. Should uninstallers and helper apps found in nested folders be hidden? v1 shows them, ranked low.
-5. Do the 14-day half-life and 90-points-per-icon scroll distance feel right in daily use?
+   **Yes**, with two additions: clicks on TakeOff's own windows are filtered out, and menu bar clicks are matched by
+   event timestamp (`MenuBarClick`).
+4. Should uninstallers and helper apps found in nested folders be hidden? **Yes** (user, 2026-12-07): apps named
+   "uninstall" and apps with `LSBackgroundOnly` are hidden everywhere, search included. A Settings picker for
+   hiding any app is a later idea.
+5. Do the 14-day half-life and 90-points-per-icon scroll distance feel right in daily use? **Yes** (user,
+   2026-12-07); both are kept.
+
+## Rulings
+
+Implementation decisions made during the build are recorded as rulings (R-numbers) in the local ledgers under
+`.superpowers/sdd/` (git-ignored). The ones that shape the design:
+
+- **R2:** one malformed bundle is reported but never blocks the catalog update.
+- **R12:** a new summon ignores momentum until a gesture begins.
+- **R15, R17, R21:** history is set aside only when its contents were read and found invalid; any other load
+  error disables saving for the run; a symbolic link at the history path is refused.
+- **R25:** the Composition Root ranks, then prepares icons; `CatalogMonitor` knows nothing about icons.
+- **R28, R31:** icons decode one at a time in ranked order up to a byte limit; only requested icons evict others.
 
 ## Decisions
 
