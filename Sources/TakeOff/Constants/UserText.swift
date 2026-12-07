@@ -51,10 +51,10 @@ enum UserText {
         /// Tooltip and accessibility label of the info button.
         static let helpButton = "How to use TakeOff"
 
-        /// "TakeOff Launcher v1.0.0", or "TakeOff Launcher dev" without a bundle version.
+        /// "TakeOff v1.0.0", or "TakeOff dev" without a bundle version.
         static func versionLabel(bundleVersion: String?) -> String {
-            guard let bundleVersion, !bundleVersion.isEmpty else { return "\(AppConstants.productLine) \(AppConstants.developmentVersion)" }
-            return "\(AppConstants.productLine) v\(bundleVersion)"
+            guard let bundleVersion, !bundleVersion.isEmpty else { return "\(AppConstants.productName) \(AppConstants.developmentVersion)" }
+            return "\(AppConstants.productName) v\(bundleVersion)"
         }
         /// The version label for the running app.
         static var versionLabelForRunningApp: String { versionLabel(bundleVersion: AppConstants.runningVersion) }
@@ -317,6 +317,8 @@ enum UserText {
 
         /// Closes the window.
         static let okButton = "OK"
+        /// Closes the window and opens About.
+        static let aboutButton = "About TakeOff"
 
         /// Splits a leading label like "Open:" from the rest, for bold display. Only a colon near the start counts.
         static func labelAndText(of line: String) -> LabeledLine {
@@ -349,8 +351,8 @@ enum UserText {
                     "Settings (the gear in the launcher, or the menu) changes the shortcut, starts TakeOff at login, and chooses your top apps.",
                 ]),
                 Group(heading: "Good to know", lines: [
-                    "TakeOff lists the apps in Applications, in the Applications folder in your home folder, and the system apps. "
-                        + "New apps appear on their own; if one does not, choose Rescan Applications.",
+                    "TakeOff lists the apps in Applications, in the Applications folder in your home folder, and the system apps, "
+                        + "leaving out uninstallers and background helpers. New apps appear on their own; if one does not, choose Rescan Applications.",
                     "TakeOff needs no special permissions. What you open is remembered only on this Mac.",
                 ]),
             ]

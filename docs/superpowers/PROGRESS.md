@@ -1,15 +1,15 @@
 # TakeOff: where we stopped (2026-12-07)
 
 **FIRST ON RESUME (order agreed with the user):**
-1. Finish the dormant memory/CPU/leak check (Task 9 item B1, the user's main concern). A read-only sampler was started
-   at 07:2x on 2026-12-07 for one hour (every minute: footprint + CPU; every 10 min: `leaks`), writing to the session
-   scratchpad `memory-samples.log` (may be gone after a reboot; if so, rerun: `footprint <pid>`, `ps -o %cpu= -p <pid>`,
-   `leaks <pid>`). Readings so far: old build after 11 min 52 MB footprint (22 MB icon cache by design, 8 MB
-   CoreAnimation, ~10 MB frameworks), peak 55.6 MB, 0 leaks, 0% CPU; fresh build 30 s after launch 18 MB. Question to
-   answer: does the footprint climb while idle, or level off? Options offered if the user wants it smaller: empty the
-   icon cache on memory pressure (recommended), lower the 24 MB cache cap, free the panel's layers when hidden.
-2. Then apply the menu-window focus fix below (user: "finish this task first, then we can run the fix").
-3. Two cosmetic changes the user asked for (2026-12-07), small, "just implement" once agreed:
+**STATUS 2026-12-07: items 1 and 2 (a-e) are IMPLEMENTED, 522 tests pass (9 new), build clean, build/TakeOff.app
+rebuilt (not launched). Awaiting the user's hand checks (listed in the session reply; repeat them from the items
+below if lost). Uncommitted. Deviation from plan: `SmallIconStore` did not need moving; it lives in
+`SettingsWindowModel`, which the `SettingsWindow` controller owns for the whole run, so it survives the released
+window. New files: `Applications/HiddenApplicationRule.swift`, `System/MemoryPressureMonitor.swift`,
+`Tests/TakeOffTests/HiddenApplicationRuleTests.swift`. About now opens from the menu through the coordinator too
+(floats above a held launcher). Memory re-measure (after c + d) is still to do with the user.**
+1. Apply the menu-window focus fix (section below). User: finish the memory check first (done), then the fix.
+2. The user's improvements list (2026-12-07), "just implement" once agreed; all decisions below are made:
    a. Launcher's bottom-right version label: "TakeOff Launcher v1.0.0" -> "TakeOff v1.0.0". Change only
       `UserText.Launcher.versionLabel` (use `AppConstants.productName`, not `productLine`); the About window keeps
       "TakeOff Launcher" (`UserText.About.productLine`). Update the two expectations in `LauncherPanelPartsTests`
@@ -20,10 +20,49 @@
       becomes a `LauncherCompanionWindow` and joins `LauncherCompanionCoordinator`, floats above the launcher, and
       closing it gives the launcher typing back. Open About as a companion BEFORE closing Help, so the hold never
       drops to zero in between. From the menu bar path, behaviour is as today. The About window keeps the heading
-      "TakeOff Launcher" (only the launcher label changes in 3a). Update README (How to Use window), CLAUDE.md
+      "TakeOff Launcher" (only the launcher label changes in 2a). Update README (How to Use window), CLAUDE.md
       (About is now a companion), HelpText if it mentions About.
-4. Rest of Task 9: checklist `docs/superpowers/plans/2026-12-07-task-9-acceptance.md` (B3 timing dropped by the
-   user). Then the final whole-project review.
+   c. Memory: release each companion window when it closes (Settings, How to Use, About) and build it fresh on the next open.
+      Keep `SmallIconStore` alive for the whole run (move it out of `SettingsWindowModel`, e.g. owned by the
+      Composition Root and injected) so picker icons are never redrawn (~1 MB, ~135 x 6 KB). Check that per-open state
+      (centring, floating state, `isHandingFocusBackOnClose`, `onClose`, coordinator membership) still works with a
+      fresh window each time. User cares most that Settings stays quick; About/Help redraw time doesn't matter.
+   d. Memory: empty `IconCache` on memory pressure (`DispatchSource.makeMemoryPressureSource(eventMask: [.warning,
+      .critical])`); icons are prepared again in ranked order on the next summon. User: "we can add #2".
+   Expected from c + d: dormant ~45-50 MB after windows close (estimate; measure after: open/close each window, read
+   `footprint <pid>`; never launch or quit the app yourself). Not chosen: freeing the launcher's own layers on hide.
+   e. Hide uninstallers and helper apps (user, 2026-12-07; answers open question 4). DECIDED: options 1 and 2 now:
+      (1) hide apps whose name contains "uninstall" (case-insensitive); (2) hide apps whose Info.plist has
+      `LSBackgroundOnly` = true, anywhere. Hidden means completely hidden, search included (Claude's default; the user
+      did not object; confirm at implementation). Option 3 (LSUIElement in subfolders) rejected: guesses wrong. Update
+      README "Which apps are listed" and the help text if it describes what is listed; overview open question 4.
+      Background:
+      Facts: the scan never enters .app bundles (`ApplicationFolderScan`, `!facts.isPackage`), so apps inside other
+      apps are already not listed; the "helpers" seen are apps in vendor subfolders (maximumDepth 3). On this Mac:
+      Topaz `uninstall.app`, Adobe `Creative Cloud Uninstaller`, `Creative Cloud Installer`, `Adobe Creative Cloud
+      Diagnostics`, `AdobeCleanUpUtility`, `AdobeGCClient` (LSBackgroundOnly), `Creative Cloud Helper`
+      (LSBackgroundOnly), `CCXProcess` (LSUIElement + LSBackgroundOnly), `Core Sync` (LSUIElement), `Creative Cloud`
+      and `Creative Cloud Desktop App` (LSUIElement). Real apps in subfolders that must stay: Utilities apps,
+      `Python 3.10/IDLE`, `Python Launcher`, `Topaz Sharpen AI`, `MAMP`. Options offered: name contains "uninstall"
+      (case-insensitive); hide `LSBackgroundOnly` apps anywhere; hide `LSUIElement` apps only when in a subfolder;
+      a manual "Hidden apps" picker in Settings reusing the top-apps picker.
+3. Rest of Task 9, run once on the finished build AFTER all improvements (user, 2026-12-07): A1-A15 in the checklist `docs/superpowers/plans/2026-12-07-task-9-acceptance.md` (B3 timing dropped by the
+   user; B1 result recorded; re-measure memory after 2c/2d). Then the final whole-project review.
+
+**Later improvement (user wants it, not scheduled; come back after Task 9 / the final review):** a "Hidden apps" picker
+in Settings (2e option 4): the user ticks any app to hide it from TakeOff, reusing the top-apps picker sheet (Filter,
+checkboxes, `SmallIconStore` icons). Catches what 2e's rules miss (e.g. Creative Cloud Installer, Adobe Creative Cloud
+Diagnostics, AdobeCleanUpUtility) and future clutter. Store the hidden identities in `UserDefaults` like the chosen top
+apps; decide what happens if a hidden app is also a ticked top app.
+
+**Dormant memory check (why 2c and 2d exist):** DONE (2026-12-07, fresh build, 07:20-08:20, user mostly idle). CPU 0.0% in every idle
+sample; `leaks` 0 in all 6 checks; idle memory perfectly flat between uses (73 MB 07:31-07:47, 76 MB 07:49-08:11,
+78 MB from 08:12). BUT the footprint steps up with use and never comes down: 18 (launch) -> 41 (first launcher open,
+icon cache) -> 62 (Settings opened) -> 73 -> 76 (How to Use) -> 78 MB, over the 60 MB target. Growth vs the earlier
+52 MB reading: CoreAnimation 8 -> 20 MB, untagged VM 11 -> 22 MB; malloc (icon cache, capped 24 MB) unchanged.
+Diagnosis (likely, not proven): companion windows (Settings, How to Use, About, picker sheet) are built on first
+open and kept hidden after close (`FocusReturningWindowController`: lazy `window`, `isReleasedWhenClosed = false`),
+holding their layer backing stores and image buffers.
 
 **Never launch, quit or relaunch TakeOff yourself** (user, 2026-12-07, angrily): the user starts and stops it.
 Measure and read logs only.

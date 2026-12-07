@@ -34,12 +34,14 @@ Ports and Adapters in two modules (ADR 0001):
   recording (`LaunchService`), user picks (`ChosenTopApps`), and the four ports in `Ports.swift`.
 - `Sources/TakeOff`: the AppKit app.
   - `Applications/`: folder scan, catalog monitor, folder change notifications, `IconCache`, workspace launcher,
-    `WorkspaceIconRenderer` (the one place icons are drawn into bitmaps, for both icon stores).
+    `WorkspaceIconRenderer` (the one place icons are drawn into bitmaps, for both icon stores),
+    `HiddenApplicationRule` (which scanned apps are left out).
   - `History/`: `JsonLaunchHistoryRepository` (the only writer of `launch-history.json`).
   - `Launcher/`: the panel, carousel view, presenter (MVP), scroll input, outside-click monitor.
   - `System/`: shortcut, menu bar item and menu, Settings, About, Help, problem reporting, focus handling,
     `LauncherCompanionCoordinator`, `SmallIconStore`, `FileStatus` (`stat` that tells "not there" from errors;
-    use it and `POSIXError.fromCode` instead of raw `errno` handling), `WindowPlacement` (pointer screen, centring).
+    use it and `POSIXError.fromCode` instead of raw `errno` handling), `WindowPlacement` (pointer screen, centring),
+    `MemoryPressureMonitor`.
   - `Constants/`: `AppConstants` (names, data folder and file names, Info.plist keys, bundle layout, app folders,
     SF Symbols), `Layout` (`LauncherLayout`, `WindowLayout`, `MenuBarIconLayout`), `Timing` (durations), and
     `UserText` (every sentence and label the user sees, nested by feature).
@@ -74,18 +76,30 @@ Ports and Adapters in two modules (ADR 0001):
 - Giving the launcher typing back after a companion window closes must wait for TakeOff's **own deactivation**
   (`FocusHandback.handFocusBackAndAwaitDeactivation`), not for the other app's activation: the
   deactivation arrives about 10 ms later and would steal key status from the launcher.
-- Companion windows opened over the launcher (Settings, Help) go through `LauncherCompanionCoordinator` (Mediator).
+- Companion windows (Settings, Help, About) go through `LauncherCompanionCoordinator` (Mediator).
   The launcher stays held open until every companion opened from it closes; windows opened from the menu bar float
   above a held launcher without joining the hold. A new companion window must conform to `LauncherCompanionWindow` and join this coordinator.
+  How to Use's About button uses `replace(_:with:)`: from the launcher, About joins the hold before Help closes (the
+  hold never drops to zero); from the menu, About takes over Help's app to hand focus back to.
+- Windows shown from the menu bar menu must not rely on `activate()` succeeding: macOS can refuse it while the menu
+  closes (seen in WindowServer's log: no `SetFrontProcessWithInfo` after the menu action), which left the window
+  behind the front app. `FocusReturningWindowController.show()` also calls `orderFrontRegardless()` and asks to
+  activate again once the menu has gone (`DeferredWork.performLater`).
+- `FocusReturningWindowController` builds its window on each show and releases it after close (memory: kept windows
+  held ~25 MB of layers). Keep state that must outlive a close (the Settings model, `SmallIconStore`) in the
+  controller or its model, never in the window or its views.
 - Menu bar click toggling: panel visibility is captured at mouse-down and matched by event timestamp, so the click
   that dismisses the panel does not re-summon it (`MenuBarClick`).
 - When choosing the pointer's screen, include the screen's top pixel row (`NSMouseInRect` can miss it).
+- Debugging focus: `/usr/bin/log show` (in zsh, `log` is a builtin) with `process == "WindowServer" AND subsystem ==
+  "com.apple.SkyLight.processes"` shows when an app really became frontmost.
 
 **Icons**
 - The launcher uses `IconCache` (byte limit, one `onIconReady` consumer, prepared icons never evict, redraw only the
   icon named). Settings picker icons use `SmallIconStore`, never `IconCache`.
 - The Composition Root ranks the catalog, then calls `icons.prepare` in ranked order; `CatalogMonitor` does not know
   about icons (R25).
+- On memory pressure the Composition Root calls `icons.releaseIcons()`; icons load again on demand when next shown.
 
 **Core**
 - `LauncherSession.motion` is `private(set)`; call `session.step(...)` and friends, not `session.motion...` (R13).

@@ -35,6 +35,18 @@ struct FolderApplicationCatalogTests {
         #expect(snapshot.malformedBundles.isEmpty)
     }
 
+    @Test func leavesOutUninstallersAndBackgroundOnlyHelpersWithoutReportingThem() async throws {
+        let tree = try TemporaryDirectory()
+        defer { tree.remove() }
+        try tree.makeApplication("Root/Keep.app", bundleIdentifier: "test.keep")
+        try tree.makeApplication("Root/Vendor/Uninstall Vendor.app", bundleIdentifier: "test.uninstall")
+        try tree.makeScriptApplication("Root/Vendor/Helper.app", executable: "Helper", extraInformation: ["LSBackgroundOnly": true])
+        let snapshot = try await scan(tree)
+        #expect(paths(snapshot) == [tree.path("Root/Keep.app")])
+        #expect(snapshot.malformedBundles.isEmpty)
+        #expect(snapshot.skippedLocations.isEmpty)
+    }
+
     @Test func doesNotSearchBelowThreeLevels() async throws {
         let tree = try TemporaryDirectory()
         defer { tree.remove() }

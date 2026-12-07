@@ -39,6 +39,8 @@ enum AppConstants {
         static let bundleIdentifier = "CFBundleIdentifier"
         /// The executable's file name.
         static let executable = "CFBundleExecutable"
+        /// True for an app with no windows or Dock icon (a helper); TakeOff doesn't list those.
+        static let backgroundOnly = "LSBackgroundOnly"
     }
 
     /// The layout of an app bundle.

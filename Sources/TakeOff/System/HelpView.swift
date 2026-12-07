@@ -6,13 +6,16 @@ struct HelpView: View {
     let model: HelpWindowModel
     /// Closes through the controller, same as the close button.
     let onDismiss: () -> Void
+    /// Closes this window and opens About in its place.
+    let onShowAbout: () -> Void
 
-    /// Groups, then OK.
+    /// Groups, then About and OK.
     var body: some View {
         VStack(alignment: .leading, spacing: WindowLayout.helpGroupSpacing) {
             ForEach(model.groups, id: \.heading, content: groupView)
             HStack {
                 Spacer()
+                Button(UserText.Help.aboutButton, action: onShowAbout)
                 Button(UserText.Help.okButton, action: onDismiss)
                     .keyboardShortcut(.defaultAction)
             }

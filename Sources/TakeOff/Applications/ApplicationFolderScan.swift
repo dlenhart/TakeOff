@@ -185,10 +185,13 @@ struct ApplicationFolderScan {
             return
         }
         let resolvedPath = Self.path(of: resolvedURL ?? application.resolvingSymlinksInPath())
-        guard let installed = readApplication(at: application) else {
+        guard let information = Self.readInformation(at: application),
+              let installed = readApplication(at: application, information: information) else {
             reportMalformed(application, at: location, resolvedPath: resolvedPath, isMissingReported: isMissingReported)
             return
         }
+        // Left out on purpose, so not reported as a problem.
+        guard !HiddenApplicationRule.isHidden(name: installed.name, information: information) else { return }
         add(application, as: .application(installed), at: location, resolvedPath: resolvedPath)
     }
 
@@ -212,10 +215,14 @@ struct ApplicationFolderScan {
             location: location, outcome: outcome))
     }
 
-    /// The app at `url`, or nil without a readable Info.plist, identity or name.
-    /// Reads Info.plist directly because `Bundle(url:)` caches for the life of the process, hiding updates.
-    private func readApplication(at url: URL) -> InstalledApplication? {
-        guard let information = CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any] else { return nil }
+    /// The app's Info.plist, or nil if unreadable.
+    /// Read directly because `Bundle(url:)` caches for the life of the process, hiding updates.
+    private static func readInformation(at url: URL) -> [String: Any]? {
+        CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any]
+    }
+
+    /// The app at `url`, or nil without an identity or name.
+    private func readApplication(at url: URL, information: [String: Any]) -> InstalledApplication? {
         let path = Self.path(of: url)
         guard let bundleIdentifier = identifier(from: information, applicationPath: path, applicationURL: url) else { return nil }
         var name = displayName(path)

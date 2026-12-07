@@ -23,13 +23,23 @@ struct LauncherCompanionCoordinatorTests {
         var isFloatingAboveLauncher = false
         var isHandingFocusBackOnClose = true
         var onClose: ((NSRunningApplication?) -> Void)?
+        var previousApplication: NSRunningApplication?
         var showCount = 0
         var closeCount = 0
-        func show() { showCount += 1; isVisible = true }
+        /// The apps passed to `show(handingFocusBackTo:)`, in order.
+        var takenOverApplications: [NSRunningApplication?] = []
+        var eventLog: EventLog?
+        var name = ""
+        func show() { showCount += 1; isVisible = true; eventLog?.events.append("show \(name)") }
+        func show(handingFocusBackTo application: NSRunningApplication?) {
+            show()
+            takenOverApplications.append(application)
+        }
         var wasHandingFocusBackWhenClosed: Bool?
         /// Closes as the real window does: the flag is read first, then `onClose` runs.
         func close() {
             closeCount += 1
+            eventLog?.events.append("close \(name)")
             wasHandingFocusBackWhenClosed = isHandingFocusBackOnClose
             onClose?(NSRunningApplication.current)
         }
@@ -40,6 +50,7 @@ struct LauncherCompanionCoordinatorTests {
         let launcher = FakeLauncher()
         let window = FakeCompanionWindow()
         let helpWindow = FakeCompanionWindow()
+        let aboutWindow = FakeCompanionWindow()
         let log = EventLog()
         var pendingThen: [@MainActor () -> Void] = []
         var cancelCount = 0
@@ -52,7 +63,7 @@ struct LauncherCompanionCoordinatorTests {
             let log = log
             // The coordinator is built in the initializer body below, so the closure reaches the recording through a box.
             let box = Box()
-            coordinator = LauncherCompanionCoordinator(launcher: launcher, windows: [window, helpWindow]) { application, then in
+            coordinator = LauncherCompanionCoordinator(launcher: launcher, windows: [window, helpWindow, aboutWindow]) { application, then in
                 log.events.append("handFocusBack")
                 box.parts?.handedBackTo.append(application)
                 box.parts?.pendingThen.append(then)
@@ -338,5 +349,66 @@ struct LauncherCompanionCoordinatorTests {
         #expect(parts.log.events == ["handFocusBack"])
         parts.pendingThen.forEach { $0() }
         #expect(parts.log.events == ["handFocusBack", "takeTypingAgain"])
+    }
+}
+
+// How to Use's About button: `replace(_:with:)`.
+extension LauncherCompanionCoordinatorTests {
+    private func partsWithNamedWindows() -> Parts {
+        let parts = Parts()
+        parts.helpWindow.name = "help"
+        parts.helpWindow.eventLog = parts.log
+        parts.aboutWindow.name = "about"
+        parts.aboutWindow.eventLog = parts.log
+        return parts
+    }
+
+    @Test func aboutFromLauncherHelpOpensAboutBeforeClosingHelpAndKeepsTheHold() {
+        let parts = partsWithNamedWindows()
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
+        #expect(parts.log.events == ["show help", "show about", "close help"])
+        #expect(parts.launcher.isHeldOpen)
+        #expect(parts.aboutWindow.isFloatingAboveLauncher)
+        #expect(!parts.aboutWindow.isHandingFocusBackOnClose)
+        #expect(parts.helpWindow.wasHandingFocusBackWhenClosed == false)
+        #expect(parts.handedBackTo.isEmpty)
+    }
+
+    @Test func closingAboutAfterLauncherHelpHandsBackToHelpsAppThenRefocusesTheLauncher() throws {
+        let parts = partsWithNamedWindows()
+        parts.coordinator.openFromLauncher(parts.helpWindow)
+        parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
+        let closeAbout = try #require(parts.aboutWindow.onClose)
+        closeAbout(nil)
+        #expect(parts.handedBackTo.count == 1)
+        #expect(parts.handedBackTo.first == application)
+        try #require(parts.pendingThen.count == 1)
+        parts.pendingThen[0]()
+        #expect(!parts.launcher.isHeldOpen)
+        #expect(parts.launcher.takeTypingAgainCount == 1)
+    }
+
+    @Test func aboutFromMenuHelpTakesOverHelpsAppAndHelpClosesWithoutHandingBack() {
+        let parts = partsWithNamedWindows()
+        parts.launcher.isOpen = false
+        parts.helpWindow.isVisible = true
+        parts.helpWindow.previousApplication = application
+        parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
+        #expect(parts.log.events == ["show about", "close help"])
+        #expect(parts.aboutWindow.takenOverApplications == [application])
+        #expect(parts.helpWindow.wasHandingFocusBackWhenClosed == false)
+        #expect(parts.helpWindow.isHandingFocusBackOnClose)
+        #expect(!parts.aboutWindow.isFloatingAboveLauncher)
+        #expect(!parts.launcher.isHeldOpen)
+        #expect(parts.handedBackTo.isEmpty)
+    }
+
+    @Test func aboutFromMenuHelpFloatsWhileTheLauncherIsHeld() {
+        let parts = partsWithNamedWindows()
+        parts.coordinator.openFromLauncher(parts.window)
+        parts.helpWindow.isVisible = true
+        parts.coordinator.replace(parts.helpWindow, with: parts.aboutWindow)
+        #expect(parts.aboutWindow.isFloatingAboveLauncher)
     }
 }

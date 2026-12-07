@@ -44,7 +44,7 @@ struct HelpTextTests {
                 "Settings (the gear in the launcher, or the menu) changes the shortcut, starts TakeOff at login, and chooses your top apps.",
             ]),
             UserText.Help.Group(heading: "Good to know", lines: [
-                "TakeOff lists the apps in Applications, in the Applications folder in your home folder, and the system apps. New apps appear on their own; if one does not, choose Rescan Applications.",
+                "TakeOff lists the apps in Applications, in the Applications folder in your home folder, and the system apps, leaving out uninstallers and background helpers. New apps appear on their own; if one does not, choose Rescan Applications.",
                 "TakeOff needs no special permissions. What you open is remembered only on this Mac.",
             ]),
         ])

@@ -7,7 +7,7 @@ Results go into `docs/architecture/overview.md` at the end (step D).
 Already passed earlier and not repeated: second-copy alert, folder watch, right-click menu (2026-12-05); focus spike
 checks 1 to 8 (2026-12-01).
 
-## A. Behaviour (the overview's 12 manual checks, plus the deferred items)
+## A. Behaviour (run AFTER the improvements list in PROGRESS.md is built; user, 2026-12-07) (the overview's 12 manual checks, plus the deferred items)
 
 **A1. Typing returns where you left off.** In TextEdit type `one`, press ⇧⌘Space, type `two`, press Esc twice, type
 `three` without clicking. Pass: TextEdit shows `onethree`.
@@ -92,11 +92,12 @@ Result:
 **B1. Hidden CPU and memory (the user's main concern: memory while dormant).** Use TakeOff normally for a minute, close the panel, wait 2 minutes. In Activity Monitor
 find TakeOff: % CPU and Memory columns; also the CPU tab's "Idle Wake Ups". Pass: 0.0% CPU at rest, near-zero idle
 wake ups, memory under 60 MB. Record the numbers.
-Result:
+Result: CPU PASS (0.0% idle). Leaks PASS (0 in 6 checks over an hour). Memory FAIL: flat while idle, but steps up
+with use to 78 MB (target 60) because closed windows are kept; fix agreed, see PROGRESS.md item 1. Re-measure after it.
 
 **B2. Scrolling frames.** Instruments > Animation Hitches template, target TakeOff, record while swiping and
 flicking for ~10 s. Pass: no hitches (or only ones you can't see). Record the hitch count.
-Result:
+Result: PASS by feel (user: "scrolling is perfect for me"); Instruments not run.
 
 **B3. Shortcut-to-panel time under 100 ms: DROPPED by the user (2026-12-07), not interested in measuring it;
 the 500-app test is optional and was not run.**
@@ -105,6 +106,9 @@ the 500-app test is optional and was not run.**
 
 - Open question 4: should uninstallers and helper apps found in nested folders be hidden? (v1 shows them, ranked low.)
 - Open question 5: do the 14-day half-life and one-app-per-90-points scroll feel right?
+
+Answers (user, 2026-12-07): Q4: hide uninstallers, and hide helper apps too (design pending, see PROGRESS.md
+improvements item 2e). Q5: ranking feels fine; scrolling "perfect".
 
 ## D. After the checks (Claude does this)
 

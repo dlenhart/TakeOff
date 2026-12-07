@@ -9,19 +9,20 @@ final class MenuBarItem: NSObject {
     private let statusItem: NSStatusItem
     private let settingsWindow: SettingsWindow
     private let helpWindow: HelpWindow
+    private let aboutWindow: AboutWindow
     private let showCompanionWindow: (LauncherCompanionWindow) -> Void
-    private lazy var aboutWindow = AboutWindow(problems: problems)
     private var mouseDownMonitor: Any?
     private var mouseDownSnapshot: MenuBarClick.MouseDownSnapshot?
 
-    /// Adds the item to the menu bar. `showCompanionWindow` opens Settings or Help from the menu.
+    /// Adds the item to the menu bar. `showCompanionWindow` opens Settings, Help or About from the menu.
     init(
-        presenter: LauncherPresenter, settingsWindow: SettingsWindow, helpWindow: HelpWindow, showCompanionWindow: @escaping (LauncherCompanionWindow) -> Void,
-        catalog: CatalogMonitor, problems: ProblemReporter
+        presenter: LauncherPresenter, settingsWindow: SettingsWindow, helpWindow: HelpWindow, aboutWindow: AboutWindow,
+        showCompanionWindow: @escaping (LauncherCompanionWindow) -> Void, catalog: CatalogMonitor, problems: ProblemReporter
     ) {
         self.presenter = presenter
         self.settingsWindow = settingsWindow
         self.helpWindow = helpWindow
+        self.aboutWindow = aboutWindow
         self.showCompanionWindow = showCompanionWindow
         self.catalog = catalog
         self.problems = problems
@@ -130,7 +131,7 @@ final class MenuBarItem: NSObject {
     }
 
     @objc private func openAbout() {
-        aboutWindow.show()
+        showCompanionWindow(aboutWindow)
     }
 
     @objc private func openSettings() {

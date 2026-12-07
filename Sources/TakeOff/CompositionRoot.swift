@@ -12,6 +12,7 @@ final class CompositionRoot {
     private let defaults: UserDefaults
     private let startWatchingFolders: (@escaping @MainActor () -> Void) throws -> Void
     private var menuBarItem: MenuBarItem?
+    private var memoryPressureMonitor: MemoryPressureMonitor?
 
     /// Keeps the app list current.
     private(set) lazy var catalog = makeCatalog()
@@ -24,11 +25,13 @@ final class CompositionRoot {
     private lazy var settingsWindow = SettingsWindow(settings: settings, catalog: catalog, problems: problems)
     /// Shared by the menu and the info button.
     private lazy var helpWindow = HelpWindow(settings: settings, problems: problems)
+    /// Shared by the menu and How to Use's About button.
+    private lazy var aboutWindow = AboutWindow(problems: problems)
     private lazy var panel = LauncherPanel(presenter: presenter, icons: icons, problems: problems)
-    /// Keeps the launcher open behind Settings and Help opened from its buttons.
+    /// Keeps the launcher open behind Settings and Help opened from its buttons, and About opened from that Help.
     private lazy var companionCoordinator = LauncherCompanionCoordinator(
         launcher: HeldLauncher(panel: panel, presenter: presenter),
-        windows: [settingsWindow, helpWindow],
+        windows: [settingsWindow, helpWindow, aboutWindow],
         handFocusBack: FocusHandback.handFocusBackAndAwaitDeactivation)
 
     /// Builds TakeOff over injected system parts. `startWatchingFolders` reports folder changes to its argument.
@@ -77,7 +80,8 @@ final class CompositionRoot {
         catalog.rescan()
         connectPanel()
         activateShortcut()
-        menuBarItem = MenuBarItem(presenter: presenter, settingsWindow: settingsWindow, helpWindow: helpWindow,
+        watchMemoryPressure()
+        menuBarItem = MenuBarItem(presenter: presenter, settingsWindow: settingsWindow, helpWindow: helpWindow, aboutWindow: aboutWindow,
             showCompanionWindow: { [weak self] in self?.companionCoordinator.showFromMenu($0) },
             catalog: catalog, problems: problems)
     }
@@ -98,6 +102,11 @@ final class CompositionRoot {
         } catch {
             problems.report(.folderNotifications, message: UserText.Catalog.folderWatchFailed(error), isAlert: false)
         }
+    }
+
+    /// Gives the decoded icons back when macOS is short of memory; they load again when next shown.
+    func watchMemoryPressure() {
+        memoryPressureMonitor = MemoryPressureMonitor { [weak self] in self?.icons.releaseIcons() }
     }
 
     /// Routes shortcut presses, then registers the shortcut.
@@ -136,6 +145,11 @@ final class CompositionRoot {
         let companionCoordinator = companionCoordinator
         let settingsWindow = settingsWindow
         let helpWindow = helpWindow
+        let aboutWindow = aboutWindow
+        helpWindow.onShowAbout = { [weak companionCoordinator, weak helpWindow] in
+            guard let helpWindow else { return }
+            companionCoordinator?.replace(helpWindow, with: aboutWindow)
+        }
         panel.onOpenSettings = { [weak companionCoordinator] in companionCoordinator?.openFromLauncher(settingsWindow) }
         panel.onOpenHelp = { [weak companionCoordinator] in companionCoordinator?.openFromLauncher(helpWindow) }
         // Evaluated lazily, after `start` has made the settings.

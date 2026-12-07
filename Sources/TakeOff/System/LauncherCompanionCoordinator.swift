@@ -1,7 +1,7 @@
 import AppKit
 
-/// Mediator between the launcher and the windows opened from its buttons (Settings, Help): keeps the launcher open
-/// behind them and gives it focus back when the last one closes.
+/// Mediator between the launcher and the windows opened from it (Settings, Help, and About from Help): keeps the
+/// launcher open behind them and gives it focus back when the last one closes.
 @MainActor
 final class LauncherCompanionCoordinator {
     private let launcher: HoldableLauncher
@@ -57,6 +57,22 @@ final class LauncherCompanionCoordinator {
     func showFromMenu(_ window: LauncherCompanionWindow) {
         if launcher.isHeldOpen { window.isFloatingAboveLauncher = true }
         window.show()
+    }
+
+    /// Swaps one window for another (How to Use's About button). From the launcher, the new window joins the hold
+    /// before the old one closes, so the launcher never sees zero windows. From the menu, the new window takes over
+    /// handing focus back to the app the user came from.
+    func replace(_ closingWindow: LauncherCompanionWindow, with openingWindow: LauncherCompanionWindow) {
+        if windowsOpenedFromLauncher.contains(ObjectIdentifier(closingWindow)) {
+            openFromLauncher(openingWindow)
+            closingWindow.close()
+            return
+        }
+        if launcher.isHeldOpen { openingWindow.isFloatingAboveLauncher = true }
+        openingWindow.show(handingFocusBackTo: closingWindow.previousApplication)
+        closingWindow.isHandingFocusBackOnClose = false
+        closingWindow.close()
+        closingWindow.isHandingFocusBackOnClose = true
     }
 
     /// The launcher closed; any open windows become ordinary.

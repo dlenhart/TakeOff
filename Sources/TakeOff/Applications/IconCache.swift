@@ -98,6 +98,14 @@ final class IconCache {
         startDrainingIfNeeded()
     }
 
+    /// Drops every decoded icon and stops preparing more, to give memory back under pressure. Icons asked for later
+    /// load again on demand; icons already asked for and still loading are kept.
+    func releaseIcons() {
+        for identity in Array(icons.keys) { removeIcon(for: identity) }
+        queue.replacePrepared(with: [])
+        if inFlight?.isOnDemand == false { inFlight?.isDiscarded = true }
+    }
+
     /// Returns when decoding is done. For tests.
     func waitUntilIdle() async {
         await drainTask?.value

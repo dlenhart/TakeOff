@@ -139,6 +139,20 @@ struct IconCacheTests {
         #expect(recorder.maximumActiveCount == 1)
     }
 
+    @Test func releaseIconsDropsEveryIconAndTheyLoadAgainOnDemand() async throws {
+        let recorder = try DecodeRecorder()
+        let cache = makeCache(recorder)
+        cache.prepare(applications(["a", "b"]))
+        try await settle(cache)
+        #expect(cache.holdsIcon(for: identity("a")) && cache.holdsIcon(for: identity("b")))
+        cache.releaseIcons()
+        #expect(!cache.holdsIcon(for: identity("a")) && !cache.holdsIcon(for: identity("b")))
+        _ = cache.icon(for: identity("b"))
+        try await settle(cache)
+        #expect(cache.holdsIcon(for: identity("b")))
+        #expect(!cache.holdsIcon(for: identity("a")))
+    }
+
     @Test func prepareDecodesInTheGivenOrder() async throws {
         let recorder = try DecodeRecorder()
         let cache = makeCache(recorder)

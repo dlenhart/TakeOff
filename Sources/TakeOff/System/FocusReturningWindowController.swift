@@ -2,21 +2,22 @@ import AppKit
 
 /// Base for a single window that activates TakeOff when shown and hands focus back when closed.
 /// Template Method: subclasses supply the title and content, and may hook into showing and closing.
+/// The window is built on each show and released after it closes, so a closed window holds no memory.
 @MainActor
 class FocusReturningWindowController: NSObject, NSWindowDelegate {
     private let problems: ProblemReporter
-    private var isWindowMade = false
-    private lazy var window = makeWindow()
+    private var window: NSWindow?
     // TODO: each window remembers its own previous app, so closing Settings while About is open sends focus to
     // Settings' app and drops About behind it. Harmless; not fixed.
-    private var previousApplication: NSRunningApplication?
+    /// The app the user came from, which gets focus back on close, if known.
+    private(set) var previousApplication: NSRunningApplication?
     private var originalCollectionBehavior: NSWindow.CollectionBehavior?
 
     /// Floats above the launcher, including over full-screen apps.
     var isFloatingAboveLauncher = false {
         didSet {
-            // Don't touch `window` before it exists; `makeWindow` applies the state.
-            guard isWindowMade else { return }
+            // `makeWindow` applies the state to a window made later.
+            guard let window else { return }
             applyFloatingState(to: window)
         }
     }
@@ -28,16 +29,15 @@ class FocusReturningWindowController: NSObject, NSWindowDelegate {
     var onClose: ((_ previousApplication: NSRunningApplication?) -> Void)?
 
     /// Whether the window is on screen.
-    var isVisible: Bool { isWindowMade && window.isVisible }
+    var isVisible: Bool { window?.isVisible == true }
 
     /// Closes the window if it's open.
     func close() {
-        // Not `window.isVisible`, which would create the window.
         guard isVisible else { return }
-        window.close()
+        window?.close()
     }
 
-    /// The window is created on first show.
+    /// The window is created on show.
     init(problems: ProblemReporter) {
         self.problems = problems
         super.init()
@@ -48,7 +48,7 @@ class FocusReturningWindowController: NSObject, NSWindowDelegate {
         fatalError("Subclasses must override windowTitle")
     }
 
-    /// The content, made once. Subclasses must override.
+    /// The content, made for each new window. Subclasses must override.
     func makeContentViewController() -> NSViewController {
         fatalError("Subclasses must override makeContentViewController()")
     }
@@ -65,12 +65,23 @@ class FocusReturningWindowController: NSObject, NSWindowDelegate {
         if let frontmostApplication, frontmostApplication != NSRunningApplication.current {
             previousApplication = frontmostApplication
         }
+        let window = window ?? makeWindow()
         if !window.isVisible {
             prepareToAppear()
-            guard placeAtCenterOfPointerScreen() else { return }
+            guard placeAtCenterOfPointerScreen(window) else { return }
         }
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
+        // macOS may refuse `activate()` (seen from a menu bar menu action while the menu closes), which would leave
+        // the window behind the front app. Keep it in front regardless, and ask again once the menu has gone.
+        window.orderFrontRegardless()
+        DeferredWork.performLater { [weak self] in self?.activateIfStillShown() }
+    }
+
+    /// Shows the window in place of another that is closing, taking over the app focus goes back to.
+    func show(handingFocusBackTo application: NSRunningApplication?) {
+        show()
+        if let application { previousApplication = application }
     }
 
     /// Runs the close hook, calls `onClose`, then hands focus back if `isHandingFocusBackOnClose` was set.
@@ -83,10 +94,25 @@ class FocusReturningWindowController: NSObject, NSWindowDelegate {
             FocusHandback.handFocusBack(to: previousApplication)
         }
         previousApplication = nil
+        // Released once the close has finished; a show in the meantime keeps it.
+        DeferredWork.performLater { [weak self] in self?.releaseClosedWindow() }
     }
 
     // One level above the launcher.
     private static let levelAboveLauncher = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+
+    private func activateIfStillShown() {
+        guard let window, window.isVisible, !NSApplication.shared.isActive else { return }
+        NSApplication.shared.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func releaseClosedWindow() {
+        guard let window, !window.isVisible else { return }
+        window.delegate = nil
+        self.window = nil
+        originalCollectionBehavior = nil
+    }
 
     // Remembers the original collection behaviour so it can be restored exactly.
     private func applyFloatingState(to window: NSWindow) {
@@ -103,7 +129,7 @@ class FocusReturningWindowController: NSObject, NSWindowDelegate {
 
     // Centres on the pointer's screen; false (after reporting) with no screen. Not `center()`, which sits high.
     // Uses the content's fitting size since SwiftUI may not have resized yet for `prepareToAppear()` changes.
-    private func placeAtCenterOfPointerScreen() -> Bool {
+    private func placeAtCenterOfPointerScreen(_ window: NSWindow) -> Bool {
         guard let screenFrame = WindowPlacement.pointerScreenFrame() else {
             problems.report(.internalFault, message: UserText.Windows.noDisplay(for: windowTitle), isAlert: true)
             return false
@@ -123,8 +149,9 @@ class FocusReturningWindowController: NSObject, NSWindowDelegate {
         window.title = windowTitle
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = TakeOffColors.windowBackground
+        // This controller owns the window and releases it in `releaseClosedWindow`.
         window.isReleasedWhenClosed = false
-        isWindowMade = true
+        self.window = window
         applyFloatingState(to: window)
         window.delegate = self
         return window

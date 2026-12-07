@@ -8,6 +8,10 @@ A small, fast app launcher for the Mac menu bar. Press a shortcut and a carousel
 of the screen, over any window, full-screen apps included. Start typing to find an app, press Return to open it.
 Your most-used apps (or the ones you choose) sit in the middle.
 
+<p align="center">
+  <img src="Resources/AppScreenShot-1.png" alt="The TakeOff launcher: a row of app icons with Calendar in the middle and a filter field below">
+</p>
+
 © 2026 Drew D. Lenhart, **dd/l software**.
 
 ## Requirements
@@ -88,7 +92,8 @@ Right-click (or Control-click) the TakeOff icon in the menu bar:
 
 - **Problems** (only when there are any): what went wrong, for example an unreadable folder or a history file that
   could not be saved. The menu bar icon shows a warning sign while there are problems.
-- **How to Use TakeOff**, **About TakeOff**
+- **How to Use TakeOff**, **About TakeOff**. The How to Use window has an **About TakeOff** button next to OK that
+  swaps it for the About window (opened from the launcher's ⓘ, the launcher stays open behind both).
 - **Settings…**, **Rescan Applications**
 - **Quit**
 
@@ -105,7 +110,9 @@ Right-click (or Control-click) the TakeOff icon in the menu bar:
 ## Which apps are listed
 
 Apps in `/Applications`, `/System/Applications` and `~/Applications` (including subfolders, and following links
-such as Safari's), plus Finder. New or removed apps are picked up on their own; if one is missed, choose
+such as Safari's), plus Finder. Left out on purpose: uninstallers (any app with "uninstall" in its name) and
+background helpers (apps whose Info.plist sets `LSBackgroundOnly`, which have no window to show). Apps inside other
+apps are never listed. New or removed apps are picked up on their own; if one is missed, choose
 **Rescan Applications**.
 
 ## Your data and privacy

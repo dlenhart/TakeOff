@@ -15,12 +15,18 @@ final class HelpWindow: FocusReturningWindowController {
     /// Always false: there's no shortcut recorder here.
     var isRecording: Bool { false }
 
+    /// The About button was clicked; the owner swaps this window for About.
+    var onShowAbout: (() -> Void)?
+
     /// Title bar text.
     override var windowTitle: String { UserText.Windows.helpTitle }
 
     /// The help content. OK goes through `close()` so it behaves like the close button.
     override func makeContentViewController() -> NSViewController {
-        NSHostingController(rootView: HelpView(model: model, onDismiss: { [weak self] in self?.close() }))
+        NSHostingController(rootView: HelpView(
+            model: model,
+            onDismiss: { [weak self] in self?.close() },
+            onShowAbout: { [weak self] in self?.onShowAbout?() }))
     }
 
     /// Picks up the current shortcut.

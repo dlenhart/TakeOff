@@ -24,8 +24,8 @@ struct AppConstantsTests {
 
 struct UserTextTests {
     @Test func versionLabelFallsBackToDev() {
-        #expect(UserText.Launcher.versionLabel(bundleVersion: nil) == "TakeOff Launcher dev")
-        #expect(UserText.Launcher.versionLabel(bundleVersion: "") == "TakeOff Launcher dev")
+        #expect(UserText.Launcher.versionLabel(bundleVersion: nil) == "TakeOff dev")
+        #expect(UserText.Launcher.versionLabel(bundleVersion: "") == "TakeOff dev")
     }
 
     @Test func folderProblemsListThePaths() {
