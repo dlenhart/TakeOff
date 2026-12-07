@@ -1,6 +1,33 @@
 # TakeOff: where we stopped (2026-12-07)
 
 **FIRST ON RESUME (order agreed with the user):**
+**NEXT SESSION STARTS HERE (user, 2026-12-07): begin planning the rename to "Launchwheel" (one capital). Bundle ID
+agreed: `com.drewlenhart.launchwheel` (user: "that's a good bundle id, I'm fine with that"). Customers are pointed
+to drewlenhart.com/apps; no custom domain. The repo stays PRIVATE (user: always private for now), so the GitHub
+name/licence questions are not urgent. Plan the rename first (discuss before coding): names in AppConstants/UserText/
+Info.plist, bundle ID, migration of UserDefaults (shortcut, top apps) and Application Support/TakeOff (history,
+lock), launch-at-login re-registration, README/CLAUDE.md/help text/overview, icon text if any, tests that pin names
+(ConstantsTests, SecondCopyGuardTests), ADR replacing 0003. Then Task 9 leftovers (A7, A9, A13+A14, A15) on the
+renamed build.**
+**NEW 2026-12-07: the user will PUBLISH the app (getting an Apple Developer licence). A Windows launcher is already
+named "Takeoff" (github.com/akiraeng/takeoff-launcher, MIT, ~46 stars, likely older), so RENAME before 1.0 and before
+signing. Open decisions (asked of the user): new name; reverse-DNS bundle ID (replaces `local.takeoff.launcher`,
+set in Resources/Info.plist, pinned in SecondCopyGuardTests); distribution channel (Developer ID + notarization
+outside the App Store vs Mac App Store, which needs the sandbox; ADR 0003 says unsandboxed); licence (no LICENSE
+file yet). Rename must migrate or knowingly drop: UserDefaults domain (shortcut, top apps), Application Support
+folder (history; name pinned in ConstantsTests), launch-at-login registration. Then re-run the remaining Task 9
+checks on the renamed, signed build.**
+**Name/bundle ID status (2026-12-07): ON HOLD. The user will pick the bundle ID when the Apple Developer licence
+arrives. The bundle ID need not contain the app name (e.g. a neutral `com.<their domain>.<something>`), so the name can
+be decided later. Name still open: keeping "TakeOff" (pair it with "for Mac") is a legitimate option; candidates
+discussed: Clearance, Wheels Up, FlightDeck, LaunchDeck, TakeOff + a word; Offwall checked (no clash found, but looks
+like "offerwall" and reads as "off the wall"). Checked and rejected: LaunchLoop (a Windows launcher), Quickspin (casino
+studio), Flashpad (notes apps), LaunchDeck (a Mac launcher), Take-Off Launcher (same clash). ScrollLaunch: only an old
+Android "Scroll Launcher". FAVOURITE so far: **Launchwheel** (no app found by that name; nearest: Android "Wheel
+Launcher", radial launchers like Kando). User: no custom domain; customers go to drewlenhart.com/apps (so a natural bundle ID would be
+`com.drewlenhart.<app>`; still the user's pick when the licence arrives). Tagline idea: "Mac App Launcher" (Claude
+suggested "A carousel app launcher for Mac" to explain "wheel"). Still to check: USPTO. User browsed the Mac App Store
+(2026-12-07): no scrollable/carousel app launcher found, and no "Launchwheel".**
 **LATEST 2026-12-07: final code review + security review DONE. Fix batch (review items 1, 2, 3, 5, 6 and S2
 `O_NOFOLLOW`) applied, 528 tests pass, committed by the user (a5ec660). User retested checks 3 and 4: PASS
 ("everything works as expected"). A8 PASSED (user). NEXT: the paused Task 9 steps (A7, A9, A13+A14, A15; A6 skipped by the user), Task 9 part D
