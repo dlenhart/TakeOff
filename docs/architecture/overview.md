@@ -25,7 +25,7 @@ centered carousel over any window. Tab, arrows, horizontal scrolling, and typing
 - One click on the menu bar icon also summons it
 - Ports and Adapters in two modules
 
-**Non-goals.** File, web, or command search; window switching; plugins; sync; distribution to others.
+**Non-goals.** File, web, or command search; window switching; plugins; sync; prebuilt downloads (users build from source: ADR 0005).
 
 **Anti-goals.** Hunting for an app; a visible delay after the shortcut; losing your place after Esc.
 
@@ -33,7 +33,7 @@ centered carousel over any window. Tab, arrows, horizontal scrolling, and typing
 
 | Assumption | If wrong |
 |---|---|
-| Personal use only | Signing, notarization, and updates are needed; revisit ADR 0003 |
+| Users build it themselves (ADR 0005) | A prebuilt download is needed; revisit ADR 0005 |
 | macOS 26 or later | APIs need availability checks |
 | Alternating slot order (stated to the user, no objection) | `SlotArrangement` changes |
 | Only launches through TakeOff count | History needs a system-wide observer |
@@ -331,7 +331,8 @@ suffice), and Unit of Work (one aggregate, one file).
 
 ## Deployment
 
-A locally built app copied to `/Applications`. Rollback: quit, restore the previous copy, reopen. An
+Open source (MIT): each user builds the app with `Scripts/build-app.sh` (ad hoc signed) and copies it to
+`/Applications`. Rollback: quit, restore the previous copy, reopen. An
 older copy refuses newer history rather than overwriting it. A crash is noticed by the missing menu
 bar item; macOS writes the crash report. No telemetry.
 
@@ -402,5 +403,6 @@ Implementation decisions made during the build are recorded as rulings (R-number
 
 - [0001: Separate the core with Ports and Adapters](decisions/0001-ports-and-adapters.md)
 - [0002: Store daily launch counts by bundle ID and path](decisions/0002-launch-history-format.md)
-- [0003: Build a native, unsandboxed, personal app](decisions/0003-native-unsandboxed-app.md)
+- [0003: Build a native, unsandboxed, personal app](decisions/0003-native-unsandboxed-app.md) (superseded by 0005)
 - [0004: Include apps that have no bundle identifier](decisions/0004-apps-without-bundle-identifiers.md)
+- [0005: Publish the source; everyone builds their own copy](decisions/0005-open-source-built-from-source.md)

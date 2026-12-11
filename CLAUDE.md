@@ -22,6 +22,7 @@ centred carousel of apps that typing filters. See `README.md` for what it does f
 - The version lives only in `VERSION`; the build script writes it into the bundle's Info.plist.
 - `icon.png` is the app icon source (and the menu bar icon source). Keep it.
 - `Spikes/FocusSpike.swift` is the focus spike from before implementation. Keep it; ask before deleting anything.
+- Open source under MIT (`LICENSE`); users build from source (ADR 0005). Contributions are welcome (`CONTRIBUTING.md`).
 - Git repository (branch `main`, shown on GitHub as TakeOff). The user commits. `.superpowers/` (ledgers, review
   snapshots) is deliberately git-ignored and stays local; `docs/` is committed. Reviews can use `git diff`.
 

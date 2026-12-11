@@ -1,6 +1,6 @@
 # 0003. Build a native, unsandboxed, personal app
 
-- **Status:** Accepted
+- **Status:** Superseded by [0005](0005-open-source-built-from-source.md) (2026-12-11)
 - **Date:** 2026-11-30
 
 ## Problem
@@ -23,13 +23,12 @@ Opinion: AppKit gives more direct control over motion than SwiftUI. The user cho
 - **SwiftUI throughout (simplest):** least interface code. Less direct access to scroll phases and
   panel focus, on which scenarios 2 and 3 depend.
 - **Event tap for shortcuts:** allows multi-step sequences. Requires a privacy permission.
-- **Sandboxed App Store app:** easiest distribution. Constrains folder access for no personal benefit.
 - **Electron:** the web prototype's approach. Larger resident cost, and native code is needed anyway.
 
 ## Consequences
 
 Direct access to the needed macOS features. TakeOff must stay running. Carbon's hotkey API is old,
-though isolated in `GlobalShortcut`. Distribution later requires signing, notarization, and updates.
+though isolated in `GlobalShortcut`.
 
 ## Revisit when
 

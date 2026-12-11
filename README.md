@@ -8,6 +8,8 @@ A small, fast app launcher for the Mac menu bar. Press a shortcut and a carousel
 of the screen, over any window, full-screen apps included. Start typing to find an app, press Return to open it.
 Your most-used apps (or the ones you choose) sit in the middle.
 
+There is no download: you build it yourself from this source, which takes a few minutes (below).
+
 <p align="center">
   <img src="Resources/AppScreenShot-1.png" alt="The TakeOff launcher: a row of app icons with Calendar in the middle and a filter field below">
 </p>
@@ -149,6 +151,14 @@ apps are never listed. New or removed apps are picked up on their own; if one is
 - **Focus spike:** `Spikes/FocusSpike.swift` is the experiment that proved the panel's focus handling before the app
   was built. Run it with
   `swiftc Spikes/FocusSpike.swift -o "$TMPDIR/focus-spike" && "$TMPDIR/focus-spike"` (quit with Ctrl+C).
+
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ---
 
