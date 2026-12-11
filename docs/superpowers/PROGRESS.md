@@ -15,11 +15,12 @@ Read this first when resuming. Earlier session-by-session notes are in git histo
 
 ## Next
 
-1. **Finish Task 9** on a fresh `build/TakeOff.app`, built the way a user who cloned the repo would build it. Steps
-   and results so far: `docs/superpowers/plans/2026-12-07-task-9-acceptance.md`. Left: **A7** (Reduce Motion),
-   **A9** (no permission prompts), **A13 + A14** (broken history file, long problem lines), **A15** (launch at login
-   survives logout). A6 was skipped by the user; A2's "another Space" was not tried.
-2. **The user makes the GitHub repo public** (the user does this; commit-author email accepted as is).
+1. **The user makes the GitHub repo public** (the user does this; commit-author email accepted as is).
+
+Task 9 (acceptance) is complete as of 2026-12-11: results in `docs/superpowers/plans/2026-12-07-task-9-acceptance.md`.
+A6 was skipped by the user; A2's "another Space" was not tried. A13: the launcher may open while the startup alert is
+up (accepted). A15: the first ⇧⌘Space during a busy login (with a password prompt up) did not open the panel; fine
+after that (accepted, not investigated).
 
 ## Later (wanted, not scheduled)
 

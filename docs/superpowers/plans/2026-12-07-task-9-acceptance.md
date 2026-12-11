@@ -41,7 +41,8 @@ Result: SKIPPED (user, 2026-12-07: not testing with a composing input method).
 **A7. Reduce Motion.** System Settings > Accessibility > Display > Reduce motion on; repeat A3. Pass: the panel
 appears without its open animation and the hover highlight appears without fading; swiping and Tab still work.
 (Swipe motion itself follows your fingers either way.) Turn it off again.
-Result:
+(On macOS 26 the switch is in Accessibility > Motion, not Display.)
+Result: PASS (user, 2026-12-11: no open animation, no hover fade; swiping and Tab work).
 
 **A8. Shortcut recorder.** Settings > Shortcut: record Ctrl+Opt+K. Pass: Ctrl+Opt+K opens the panel and ⇧⌘Space no
 longer does. Then try Shift+K alone: refused with a message. Then record a shortcut another app uses (e.g. ⌘Space
@@ -51,7 +52,8 @@ Result: PASS (user, 2026-12-07: recorded a couple of combinations, then restored
 **A9. No permission prompts.** Throughout everything here, watch for any macOS privacy prompt (Accessibility, Input
 Monitoring, Files and Folders, Automation). Also check System Settings > Privacy & Security > Accessibility and
 Input Monitoring: TakeOff should not be listed. Pass: no prompt, not listed.
-Result:
+Result: PASS (user, 2026-12-11: TakeOff.app has not prompted; not listed under Accessibility, Input Monitoring, Files
+and Folders or Automation. Earlier prompts came from the Terminal / focus spike runs, not TakeOff.app).
 
 **A10. Dismiss by clicking away.** Open the panel and click (a) the desktop, (b) another app's window, (c) the Dock.
 Pass: the panel closes each time, and the clicked thing gets the click.
@@ -76,16 +78,20 @@ forward, the panel stays shut; after OK, the menu bar shows the warning sign and
 it; a `launch-history.unreadable-<timestamp>.json` sits in the folder. Then restore: quit TakeOff,
 `cp ~/Desktop/launch-history.backup.json launch-history.json`, and delete the `unreadable` file and the backup
 yourself (or tell me to). Start TakeOff: your usual top apps are back.
-Result:
+Result: PASS with one accepted difference (user, 2026-12-11): alert explained the problem and gave the kept file's
+path; warning sign and Problems section shown; `unreadable` file created; restore worked. DIFFERENCE: the launcher
+opened while the startup alert was up (D10 expected it to stay shut); the user is OK with this, no change.
 
 **A14. Long problem lines.** Make a problem with a long text, e.g. during A13 or by making an app folder unreadable
 (`chmod 000 ~/Applications`, choose Rescan Applications, then `chmod 755 ~/Applications`). Pass: the menu's
 Problems lines are readable (wrapped or truncated, not clipped mid-word off screen).
-Result:
+Result: PASS (user, 2026-12-11, during A13: the history problem wraps cleanly over five lines).
 
 **A15. Launch at login survives logout.** With Launch at login on in Settings, log out and back in. Pass: TakeOff is
 in the menu bar without you starting it, and ⇧⌘Space works.
-Result:
+Result: PASS (user, 2026-12-11): icon in the menu bar after login, started 08:40:42 in the login minute. The first
+⇧⌘Space right after login did not open the panel while many apps were still opening and a password prompt (from
+Claude's `sfltool` check) was up; after clicking the icon, panel and shortcut worked normally. Accepted by the user.
 
 ## B. Measurements (Global Constraints)
 
